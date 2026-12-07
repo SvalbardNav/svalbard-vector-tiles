@@ -173,8 +173,11 @@ extract_shp() {
   if [[ -n "$shp_file" ]]; then
     echo "[ogr2ogr] Extracting '$shp_file' -> '$out_file'"
     ogr2ogr -f GeoJSONSeq \\
+      --config OGR_ENABLE_PARTIAL_REPROJECTION YES \\
       -s_srs EPSG:25833 -t_srs EPSG:4326 \\
-      -lco RFC7946=YES \\
+      -lco RS=NO \\
+      -makevalid \\
+      -skipfailures \\
       "$out_file" "$shp_file"
     return 0
   fi
@@ -215,18 +218,21 @@ if [[ -n "$GDB_DIR" ]]; then
     if ogrinfo -so -q "$GDB_DIR" | awk '{print $2}' | grep -qx "$layer"; then
       echo "[ogr2ogr] Extracting '$layer' (priority $default_prio)"
       ogr2ogr -f GeoJSONSeq \\
+        --config OGR_ENABLE_PARTIAL_REPROJECTION YES \\
         -s_srs EPSG:25833 -t_srs EPSG:4326 \\
-        -lco RFC7946=YES \\
+        -lco RS=NO \\
+        -skipfailures \\
         /vsistdout/ "$GDB_DIR" "$layer" \\
       | jq -c --argjson p "$default_prio" '
-          .properties |= (
-            with_entries(.key |= ascii_downcase)
-            | {
-                skrivemaate: (.skrivemaate // .snavn // .textstring // .navn // .name // ""),
-                prioritet: ((.prioritet // .prio // $p) | tonumber? // $p),
-                terrengform: (.terrengform // .terrengfor // "")
-              }
-          )
+          select(.geometry != null)
+          | .properties |= (
+              with_entries(.key |= ascii_downcase)
+              | {
+                  skrivemaate: (.skrivemaate // .snavn // .textstring // .navn // .name // ""),
+                  prioritet: ((.prioritet // .prio // $p) | tonumber? // $p),
+                  terrengform: (.terrengform // .terrengfor // "")
+                }
+            )
           | select(.properties.skrivemaate != "")
         ' >> "$OUT_DIR/places.geojsonseq"
     fi
@@ -240,17 +246,20 @@ else
   STEDS_SHP=$(find "$S0_DIR" -type f -iname "*.shp" | head -n 1 || true)
   if [[ -n "$STEDS_SHP" ]]; then
     ogr2ogr -f GeoJSONSeq \\
+      --config OGR_ENABLE_PARTIAL_REPROJECTION YES \\
       -s_srs EPSG:25833 -t_srs EPSG:4326 \\
-      -lco RFC7946=YES \\
+      -lco RS=NO \\
+      -skipfailures \\
       /vsistdout/ "$STEDS_SHP" \\
     | jq -c '
-        .properties |= (
-          with_entries(.key |= ascii_downcase)
-          | {
-              skrivemaate: (.skrivemaate // .snavn // .navn // .name // ""),
-              prioritet: ((.prioritet // .prio // 4) | tonumber? // 4)
-            }
-        )
+        select(.geometry != null)
+        | .properties |= (
+            with_entries(.key |= ascii_downcase)
+            | {
+                skrivemaate: (.skrivemaate // .snavn // .navn // .name // ""),
+                prioritet: ((.prioritet // .prio // 4) | tonumber? // 4)
+              }
+          )
         | select(.properties.skrivemaate != "")
       ' > "$OUT_DIR/places.geojsonseq"
   fi
@@ -274,45 +283,57 @@ mkdir -p "$(dirname "$OUT_PMTILES")"
 
 echo "=== Compiling individual layer tilesets with Felt tippecanoe ==="
 
-# Compile topographic base layers
-tippecanoe \\
-  -o "$IN_DIR/base.pmtiles" \\
-  --force \\
-  --read-parallel \\
-  --minimum-zoom="$MIN_ZOOM" \\
-  --maximum-zoom="$MAX_ZOOM" \\
-  --coalesce-densest-as-needed \\
-  --extend-zooms-if-still-dropping \\
-  --simplification=4 \\
-  -L "land:$IN_DIR/land.geojsonseq" \\
-  -L "glaciers:$IN_DIR/glaciers.geojsonseq" \\
-  -L "lakes:$IN_DIR/lakes.geojsonseq" \\
-  -L "cabins:$IN_DIR/cabins.geojsonseq"
+BASE_LAYERS=()
+for layer in land glaciers lakes cabins; do
+  if [[ -s "$IN_DIR/\${layer}.geojsonseq" ]]; then
+    BASE_LAYERS+=(-L "\${layer}:$IN_DIR/\${layer}.geojsonseq")
+  fi
+done
 
-# Compile elevation contours (higher detail from z7 upward)
-tippecanoe \\
-  -o "$IN_DIR/contours.pmtiles" \\
-  --force \\
-  --read-parallel \\
-  --minimum-zoom="$MIN_ZOOM" \\
-  --maximum-zoom="$MAX_ZOOM" \\
-  --drop-densest-as-needed \\
-  --simplification=6 \\
-  -L "contours:$IN_DIR/contours.geojsonseq"
+PARTS=()
 
-# Compile S0_Stedsnavn place names preserving skrivemaate and prioritet
-tippecanoe \\
-  -o "$IN_DIR/places.pmtiles" \\
-  --force \\
-  --read-parallel \\
-  --minimum-zoom="$MIN_ZOOM" \\
-  --maximum-zoom="$MAX_ZOOM" \\
-  --include=skrivemaate \\
-  --include=prioritet \\
-  --order-by=prioritet \\
-  --drop-rate=1.8 \\
-  --extend-zooms-if-still-dropping \\
-  -L "places:$IN_DIR/places.geojsonseq"
+if [[ \${#BASE_LAYERS[@]} -gt 0 ]]; then
+  tippecanoe \\
+    -o "$IN_DIR/base.pmtiles" \\
+    --force \\
+    --read-parallel \\
+    --minimum-zoom="$MIN_ZOOM" \\
+    --maximum-zoom="$MAX_ZOOM" \\
+    --coalesce-densest-as-needed \\
+    --extend-zooms-if-still-dropping \\
+    --simplification=4 \\
+    "\${BASE_LAYERS[@]}"
+  PARTS+=("$IN_DIR/base.pmtiles")
+fi
+
+if [[ -s "$IN_DIR/contours.geojsonseq" ]]; then
+  tippecanoe \\
+    -o "$IN_DIR/contours.pmtiles" \\
+    --force \\
+    --read-parallel \\
+    --minimum-zoom="$MIN_ZOOM" \\
+    --maximum-zoom="$MAX_ZOOM" \\
+    --drop-densest-as-needed \\
+    --simplification=6 \\
+    -L "contours:$IN_DIR/contours.geojsonseq"
+  PARTS+=("$IN_DIR/contours.pmtiles")
+fi
+
+if [[ -s "$IN_DIR/places.geojsonseq" ]]; then
+  tippecanoe \\
+    -o "$IN_DIR/places.pmtiles" \\
+    --force \\
+    --read-parallel \\
+    --minimum-zoom="$MIN_ZOOM" \\
+    --maximum-zoom="$MAX_ZOOM" \\
+    --include=skrivemaate \\
+    --include=prioritet \\
+    --order-by=prioritet \\
+    --drop-rate=1.8 \\
+    --extend-zooms-if-still-dropping \\
+    -L "places:$IN_DIR/places.geojsonseq"
+  PARTS+=("$IN_DIR/places.pmtiles")
+fi
 
 echo "=== Merging layers into unified $OUT_PMTILES ==="
 
@@ -322,9 +343,7 @@ tile-join \\
   --name="Svalbard Vector Tiles (NP S100 + S0)" \\
   --attribution="© Norsk Polarinstitutt (CC BY 4.0)" \\
   -o "$OUT_PMTILES" \\
-  "$IN_DIR/base.pmtiles" \\
-  "$IN_DIR/contours.pmtiles" \\
-  "$IN_DIR/places.pmtiles"
+  "\${PARTS[@]}"
 
 rm -f "$IN_DIR/base.pmtiles" "$IN_DIR/contours.pmtiles" "$IN_DIR/places.pmtiles"
 

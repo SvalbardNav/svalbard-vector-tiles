@@ -112,8 +112,11 @@ jobs:
             if [[ -n "$shp" ]]; then
               echo "[ogr2ogr] $shp -> $out"
               ogr2ogr -f GeoJSONSeq \
+                --config OGR_ENABLE_PARTIAL_REPROJECTION YES \
                 -s_srs EPSG:25833 -t_srs EPSG:4326 \
-                -lco RFC7946=YES \
+                -lco RS=NO \
+                -makevalid \
+                -skipfailures \
                 "$out" "$shp"
             else
               echo "::warning::No shapefile matched '$pattern'; creating empty $out"
@@ -141,18 +144,21 @@ jobs:
               if ogrinfo -so -q "$GDB_DIR" | awk '{print $2}' | grep -qx "$layer"; then
                 echo "[ogr2ogr] $GDB_DIR ($layer, priority $default_prio)"
                 ogr2ogr -f GeoJSONSeq \
+                  --config OGR_ENABLE_PARTIAL_REPROJECTION YES \
                   -s_srs EPSG:25833 -t_srs EPSG:4326 \
-                  -lco RFC7946=YES \
+                  -lco RS=NO \
+                  -skipfailures \
                   /vsistdout/ "$GDB_DIR" "$layer" \
                 | jq -c --argjson p "$default_prio" '
-                    .properties |= (
-                      with_entries(.key |= ascii_downcase)
-                      | {
-                          skrivemaate: (.skrivemaate // .snavn // .textstring // .navn // .name // ""),
-                          prioritet: ((.prioritet // .prio // $p) | tonumber? // $p),
-                          terrengform: (.terrengform // .terrengfor // "")
-                        }
-                    )
+                    select(.geometry != null)
+                    | .properties |= (
+                        with_entries(.key |= ascii_downcase)
+                        | {
+                            skrivemaate: (.skrivemaate // .snavn // .textstring // .navn // .name // ""),
+                            prioritet: ((.prioritet // .prio // $p) | tonumber? // $p),
+                            terrengform: (.terrengform // .terrengfor // "")
+                          }
+                      )
                     | select(.properties.skrivemaate != "")
                   ' >> geojson/places.geojsonseq
               fi
@@ -166,17 +172,20 @@ jobs:
             STEDS_SHP=$(find data/stedsnavn -type f -iname "*.shp" | head -n 1 || true)
             if [[ -n "$STEDS_SHP" ]]; then
               ogr2ogr -f GeoJSONSeq \
+                --config OGR_ENABLE_PARTIAL_REPROJECTION YES \
                 -s_srs EPSG:25833 -t_srs EPSG:4326 \
-                -lco RFC7946=YES \
+                -lco RS=NO \
+                -skipfailures \
                 /vsistdout/ "$STEDS_SHP" \
               | jq -c '
-                  .properties |= (
-                    with_entries(.key |= ascii_downcase)
-                    | {
-                        skrivemaate: (.skrivemaate // .snavn // .navn // .name // ""),
-                        prioritet: ((.prioritet // .prio // 4) | tonumber? // 4)
-                      }
-                  )
+                  select(.geometry != null)
+                  | .properties |= (
+                      with_entries(.key |= ascii_downcase)
+                      | {
+                          skrivemaate: (.skrivemaate // .snavn // .navn // .name // ""),
+                          prioritet: ((.prioritet // .prio // 4) | tonumber? // 4)
+                        }
+                    )
                   | select(.properties.skrivemaate != "")
                 ' > geojson/places.geojsonseq
             fi
