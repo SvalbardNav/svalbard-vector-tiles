@@ -1,0 +1,6 @@
+{
+  "name": "Svalbard Vector Tiles",
+  "description": "Interactive Svalbard topographic vector map explorer and complete GitHub Actions PMTiles repository builder for Norsk Polarinstitutt NP_S100_Kartdata and NP_S0_Stedsnavn datasets.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
