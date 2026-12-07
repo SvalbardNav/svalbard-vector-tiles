@@ -1,0 +1,73 @@
+name: Build Svalbard PMTiles
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 0 1 * *'
+
+permissions:
+  contents: write
+
+jobs:
+  build-tiles:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install GDAL and Tippecanoe dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gdal-bin build-essential libsqlite3-dev zlib1g-dev unzip curl jq
+
+      - name: Build Tippecanoe from source
+        run: |
+          git clone https://github.com/felt/tippecanoe.git
+          cd tippecanoe
+          make -j$(nproc)
+          sudo make install
+
+      - name: Download Norsk Polarinstitutt Datasets
+        run: |
+          mkdir -p data geojson
+          # S100 Topographic Map Data (Shapefile archive) & S0 Place Names
+          curl -L "https://data.npolar.no/dataset/645336c7-adfe-4d5a-978d-9426fe788ee3/resource/217f83f6-a9b4-4100-b653-32510b151292/download/np_s100_shp.zip" -o data/s100.zip
+          curl -L "https://data.npolar.no/dataset/49b120e3-4449-4136-9f63-61a8b56c23b5/resource/e052c276-82c5-4e92-887b-21c5e162e4b0/download/np_s0_stedsnavn_shp.zip" -o data/stedsnavn.zip
+          unzip -o data/s100.zip -d data/s100
+          unzip -o data/stedsnavn.zip -d data/stedsnavn
+
+      - name: Reproject to WGS84 GeoJSON
+        run: |
+          find data/s100 -iname "*Land_flate*.shp" -exec ogr2ogr -f GeoJSON -t_srs EPSG:4326 geojson/land.geojson {} \;
+          find data/s100 -iname "*Bre_flate*.shp" -exec ogr2ogr -f GeoJSON -t_srs EPSG:4326 geojson/glaciers.geojson {} \;
+          find data/s100 -iname "*Hoydekurver*.shp" -exec ogr2ogr -f GeoJSON -t_srs EPSG:4326 geojson/contours.geojson {} \;
+          find data/s100 -iname "*Vann_flate*.shp" -exec ogr2ogr -f GeoJSON -t_srs EPSG:4326 geojson/lakes.geojson {} \;
+          find data/s100 -iname "*Hytte*.shp" -exec ogr2ogr -f GeoJSON -t_srs EPSG:4326 geojson/cabins.geojson {} \;
+          find data/stedsnavn -iname "*.shp" -exec ogr2ogr -f GeoJSON -t_srs EPSG:4326 geojson/stedsnavn.geojson {} \;
+
+      - name: Compile PMTiles with Tippecanoe
+        run: |
+          LAYERS=""
+          for f in geojson/*.geojson; do
+            if [ -s "$f" ]; then
+              NAME=$(basename "$f" .geojson)
+              if [ "$NAME" = "stedsnavn" ]; then
+                LAYERS="$LAYERS -L stedsnavn:$f"
+              else
+                LAYERS="$LAYERS -L $NAME:$f"
+              fi
+            fi
+          done
+          tippecanoe -o svalbard.pmtiles \
+            --maximum-zoom=14 \
+            --drop-densest-as-needed \
+            --extend-zooms-if-still-dropping \
+            $LAYERS
+
+      - name: Publish PMTiles to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-tiles
+          name: Svalbard Vector Tiles (PMTiles)
+          files: |
+            svalbard.pmtiles
