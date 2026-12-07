@@ -32,8 +32,8 @@ export default function App() {
     releaseTag: 'v1.0.0',
     minZoom: 4,
     maxZoom: 14,
-    s100DatasetUrl: 'https://geodata.npolar.no/kartdata/NP_S100_Kartdata_25833.zip',
-    s0StedsnavnUrl: 'https://geodata.npolar.no/kartdata/NP_S0_Stedsnavn_25833.zip',
+    s100DatasetUrl: 'https://publicdatasets.data.npolar.no/kartdata/NP_S100_SHP.zip',
+    s0StedsnavnUrl: 'https://publicdatasets.data.npolar.no/kartdata/NP_S0_Stedsnavn_FileGDB.zip',
   });
 
   const [styleConfig, setStyleConfig] = useState<StyleConfig>({

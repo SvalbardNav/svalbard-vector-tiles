@@ -2,6 +2,27 @@ name: Build Svalbard PMTiles
 
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'GitHub Release tag (e.g. latest-tiles or v1.0.0)'
+        required: false
+        default: 'latest-tiles'
+      s100_url:
+        description: 'Norsk Polarinstitutt NP_S100 Shapefile ZIP URL'
+        required: false
+        default: 'https://publicdatasets.data.npolar.no/kartdata/NP_S100_SHP.zip'
+      s0_stedsnavn_url:
+        description: 'Norsk Polarinstitutt NP_S0_Stedsnavn FileGDB ZIP URL'
+        required: false
+        default: 'https://publicdatasets.data.npolar.no/kartdata/NP_S0_Stedsnavn_FileGDB.zip'
+      min_zoom:
+        description: 'Minimum vector tile zoom'
+        required: false
+        default: '4'
+      max_zoom:
+        description: 'Maximum vector tile zoom'
+        required: false
+        default: '14'
   schedule:
     - cron: '0 0 1 * *'
 
@@ -10,64 +31,306 @@ permissions:
 
 jobs:
   build-tiles:
+    name: Build & Publish svalbard.pmtiles
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
-      - name: Install GDAL and Tippecanoe dependencies
+      - name: Install GDAL and Tippecanoe build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y gdal-bin build-essential libsqlite3-dev zlib1g-dev unzip curl jq
+          sudo apt-get install -y --no-install-recommends \
+            gdal-bin \
+            libgdal-dev \
+            build-essential \
+            libsqlite3-dev \
+            zlib1g-dev \
+            unzip \
+            curl \
+            jq \
+            ca-certificates
+          ogr2ogr --version
 
-      - name: Build Tippecanoe from source
+      - name: Compile Felt tippecanoe from source
         run: |
-          git clone https://github.com/felt/tippecanoe.git
-          cd tippecanoe
-          make -j$(nproc)
+          git clone --depth 1 https://github.com/felt/tippecanoe.git /tmp/tippecanoe
+          cd /tmp/tippecanoe
+          make -j"$(nproc)"
           sudo make install
+          tippecanoe --version
 
-      - name: Download Norsk Polarinstitutt Datasets
+      - name: Download Norsk Polarinstitutt datasets
+        env:
+          S100_URL: ${{ inputs.s100_url || 'https://publicdatasets.data.npolar.no/kartdata/NP_S100_SHP.zip' }}
+          S0_URL: ${{ inputs.s0_stedsnavn_url || 'https://publicdatasets.data.npolar.no/kartdata/NP_S0_Stedsnavn_FileGDB.zip' }}
         run: |
-          mkdir -p data geojson
-          # S100 Topographic Map Data (Shapefile archive) & S0 Place Names
-          curl -L "https://data.npolar.no/dataset/645336c7-adfe-4d5a-978d-9426fe788ee3/resource/217f83f6-a9b4-4100-b653-32510b151292/download/np_s100_shp.zip" -o data/s100.zip
-          curl -L "https://data.npolar.no/dataset/49b120e3-4449-4136-9f63-61a8b56c23b5/resource/e052c276-82c5-4e92-887b-21c5e162e4b0/download/np_s0_stedsnavn_shp.zip" -o data/stedsnavn.zip
-          unzip -o data/s100.zip -d data/s100
-          unzip -o data/stedsnavn.zip -d data/stedsnavn
+          mkdir -p data/s100 data/stedsnavn geojson dist
 
-      - name: Reproject to WGS84 GeoJSON
-        run: |
-          find data/s100 -iname "*Land_flate*.shp" -exec ogr2ogr -f GeoJSON -t_srs EPSG:4326 geojson/land.geojson {} \;
-          find data/s100 -iname "*Bre_flate*.shp" -exec ogr2ogr -f GeoJSON -t_srs EPSG:4326 geojson/glaciers.geojson {} \;
-          find data/s100 -iname "*Hoydekurver*.shp" -exec ogr2ogr -f GeoJSON -t_srs EPSG:4326 geojson/contours.geojson {} \;
-          find data/s100 -iname "*Vann_flate*.shp" -exec ogr2ogr -f GeoJSON -t_srs EPSG:4326 geojson/lakes.geojson {} \;
-          find data/s100 -iname "*Hytte*.shp" -exec ogr2ogr -f GeoJSON -t_srs EPSG:4326 geojson/cabins.geojson {} \;
-          find data/stedsnavn -iname "*.shp" -exec ogr2ogr -f GeoJSON -t_srs EPSG:4326 geojson/stedsnavn.geojson {} \;
-
-      - name: Compile PMTiles with Tippecanoe
-        run: |
-          LAYERS=""
-          for f in geojson/*.geojson; do
-            if [ -s "$f" ]; then
-              NAME=$(basename "$f" .geojson)
-              if [ "$NAME" = "stedsnavn" ]; then
-                LAYERS="$LAYERS -L stedsnavn:$f"
-              else
-                LAYERS="$LAYERS -L $NAME:$f"
+          download_zip() {
+            local out="$1"
+            shift
+            for url in "$@"; do
+              echo "Downloading $url ..."
+              if curl -fL --retry 3 --retry-delay 5 --connect-timeout 30 "$url" -o "$out" && unzip -tq "$out" >/dev/null 2>&1; then
+                echo "Verified valid ZIP from $url ($(du -h "$out" | cut -f1))"
+                return 0
               fi
+              echo "Invalid or non-ZIP response from $url, trying next mirror..."
+              rm -f "$out"
+            done
+            echo "::error::Failed to download a valid ZIP archive for $out"
+            return 1
+          }
+
+          download_zip data/s100.zip \
+            "$S100_URL" \
+            "https://publicdatasets.data.npolar.no/kartdata/NP_S100_SHP.zip" \
+            "https://publicdata.npolar.no/kartdata/NP_S100_SHP.zip"
+
+          download_zip data/stedsnavn.zip \
+            "$S0_URL" \
+            "https://publicdatasets.data.npolar.no/kartdata/NP_S0_Stedsnavn_FileGDB.zip" \
+            "https://publicdata.npolar.no/kartdata/NP_S0_Stedsnavn_FileGDB.zip"
+
+          unzip -o -q data/s100.zip -d data/s100
+          unzip -o -q data/stedsnavn.zip -d data/stedsnavn
+
+          echo "=== Extracted S100 Shapefiles ==="
+          find data/s100 -iname "*.shp" | sort
+          echo "=== Extracted Stedsnavn Containers ==="
+          find data/stedsnavn \( -iname "*.gdb" -o -iname "*.shp" -o -iname "*.gpkg" \) | sort
+
+      - name: Extract and reproject layers (EPSG:25833 -> EPSG:4326)
+        run: |
+          extract_shp() {
+            local pattern="$1"
+            local out="$2"
+            local shp
+            shp=$(find data/s100 -type f -iname "*.shp" | grep -iE "$pattern" | head -n 1 || true)
+            if [[ -n "$shp" ]]; then
+              echo "[ogr2ogr] $shp -> $out"
+              ogr2ogr -f GeoJSONSeq \
+                -s_srs EPSG:25833 -t_srs EPSG:4326 \
+                -lco RFC7946=YES \
+                "$out" "$shp"
+            else
+              echo "::warning::No shapefile matched '$pattern'; creating empty $out"
+              : > "$out"
+            fi
+          }
+
+          # Norsk Polarinstitutt NP_S100_SHP layers
+          extract_shp 'S100_Land_f\.shp$' geojson/land.geojsonseq
+          extract_shp 'S100_Isbreer_f\.shp$' geojson/glaciers.geojsonseq
+          extract_shp 'S100_(Koter|Hoydekurver)_l\.shp$' geojson/contours.geojsonseq
+          extract_shp 'S100_Vann_f\.shp$' geojson/lakes.geojsonseq
+          extract_shp 'S100_(TekniskSituasjon|Bygninger|Hytte).*_p\.shp$' geojson/cabins.geojsonseq
+
+          # Norsk Polarinstitutt NP_S0_Stedsnavn (FileGDB or Shapefile)
+          : > geojson/places.geojsonseq
+          GDB_DIR=$(find data/stedsnavn -type d -iname "*.gdb" | head -n 1 || true)
+          if [[ -n "$GDB_DIR" ]]; then
+            echo "Inspecting FileGDB layers in $GDB_DIR:"
+            ogrinfo -so -q "$GDB_DIR"
+
+            extract_gdb_places() {
+              local layer="$1"
+              local default_prio="$2"
+              if ogrinfo -so -q "$GDB_DIR" | awk '{print $2}' | grep -qx "$layer"; then
+                echo "[ogr2ogr] $GDB_DIR ($layer, priority $default_prio)"
+                ogr2ogr -f GeoJSONSeq \
+                  -s_srs EPSG:25833 -t_srs EPSG:4326 \
+                  -lco RFC7946=YES \
+                  /vsistdout/ "$GDB_DIR" "$layer" \
+                | jq -c --argjson p "$default_prio" '
+                    .properties |= (
+                      with_entries(.key |= ascii_downcase)
+                      | {
+                          skrivemaate: (.skrivemaate // .snavn // .textstring // .navn // .name // ""),
+                          prioritet: ((.prioritet // .prio // $p) | tonumber? // $p),
+                          terrengform: (.terrengform // .terrengfor // "")
+                        }
+                    )
+                    | select(.properties.skrivemaate != "")
+                  ' >> geojson/places.geojsonseq
+              fi
+            }
+
+            extract_gdb_places "S2000_Stedsnavn_p" 1
+            extract_gdb_places "S1000_Stedsnavn_p" 2
+            extract_gdb_places "S250_Stedsnavn_p" 3
+            extract_gdb_places "S100_Stedsnavn_p" 4
+          else
+            STEDS_SHP=$(find data/stedsnavn -type f -iname "*.shp" | head -n 1 || true)
+            if [[ -n "$STEDS_SHP" ]]; then
+              ogr2ogr -f GeoJSONSeq \
+                -s_srs EPSG:25833 -t_srs EPSG:4326 \
+                -lco RFC7946=YES \
+                /vsistdout/ "$STEDS_SHP" \
+              | jq -c '
+                  .properties |= (
+                    with_entries(.key |= ascii_downcase)
+                    | {
+                        skrivemaate: (.skrivemaate // .snavn // .navn // .name // ""),
+                        prioritet: ((.prioritet // .prio // 4) | tonumber? // 4)
+                      }
+                  )
+                  | select(.properties.skrivemaate != "")
+                ' > geojson/places.geojsonseq
+            fi
+          fi
+
+          ls -lh geojson/
+
+      - name: Compile svalbard.pmtiles with Felt tippecanoe
+        env:
+          MIN_ZOOM: ${{ inputs.min_zoom || '4' }}
+          MAX_ZOOM: ${{ inputs.max_zoom || '14' }}
+        run: |
+          BASE_LAYERS=()
+          for layer in land glaciers lakes cabins; do
+            if [[ -s "geojson/${layer}.geojsonseq" ]]; then
+              BASE_LAYERS+=(-L "${layer}:geojson/${layer}.geojsonseq")
             fi
           done
-          tippecanoe -o svalbard.pmtiles \
-            --maximum-zoom=14 \
-            --drop-densest-as-needed \
-            --extend-zooms-if-still-dropping \
-            $LAYERS
 
-      - name: Publish PMTiles to GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: latest-tiles
-          name: Svalbard Vector Tiles (PMTiles)
-          files: |
-            svalbard.pmtiles
+          PARTS=()
+
+          if [[ ${#BASE_LAYERS[@]} -gt 0 ]]; then
+            tippecanoe \
+              -o dist/base.pmtiles \
+              --force \
+              --read-parallel \
+              --minimum-zoom="$MIN_ZOOM" \
+              --maximum-zoom="$MAX_ZOOM" \
+              --coalesce-densest-as-needed \
+              --extend-zooms-if-still-dropping \
+              --simplification=4 \
+              "${BASE_LAYERS[@]}"
+            PARTS+=(dist/base.pmtiles)
+          fi
+
+          if [[ -s "geojson/contours.geojsonseq" ]]; then
+            tippecanoe \
+              -o dist/contours.pmtiles \
+              --force \
+              --read-parallel \
+              --minimum-zoom="$MIN_ZOOM" \
+              --maximum-zoom="$MAX_ZOOM" \
+              --drop-densest-as-needed \
+              --simplification=6 \
+              -L "contours:geojson/contours.geojsonseq"
+            PARTS+=(dist/contours.pmtiles)
+          fi
+
+          if [[ -s "geojson/places.geojsonseq" ]]; then
+            tippecanoe \
+              -o dist/places.pmtiles \
+              --force \
+              --read-parallel \
+              --minimum-zoom="$MIN_ZOOM" \
+              --maximum-zoom="$MAX_ZOOM" \
+              --include=skrivemaate \
+              --include=prioritet \
+              --order-by=prioritet \
+              --drop-rate=1.8 \
+              --extend-zooms-if-still-dropping \
+              -L "places:geojson/places.geojsonseq"
+            PARTS+=(dist/places.pmtiles)
+          fi
+
+          tile-join \
+            --force \
+            --no-tile-size-limit \
+            --name="Svalbard Vector Tiles (NP S100 + S0)" \
+            --attribution="© Norsk Polarinstitutt (CC BY 4.0)" \
+            -o dist/svalbard.pmtiles \
+            "${PARTS[@]}"
+
+          ls -lh dist/svalbard.pmtiles
+
+      - name: Generate Course-Up ready MapLibre style.json
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag || 'latest-tiles' }}
+        run: |
+          PMTILES_URL="pmtiles://https://github.com/${{ github.repository }}/releases/download/${RELEASE_TAG}/svalbard.pmtiles"
+          if [[ -f style/style.json ]]; then
+            jq --arg url "$PMTILES_URL" '.sources.svalbard.url = $url' style/style.json > dist/style.json
+          else
+            cat > dist/style.json <<EOF
+          {
+            "version": 8,
+            "name": "Svalbard Vector Topographic (Norsk Polarinstitutt S100 + S0)",
+            "center": [16.0, 78.45],
+            "zoom": 6,
+            "glyphs": "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf",
+            "sources": {
+              "svalbard": {
+                "type": "vector",
+                "url": "${PMTILES_URL}",
+                "attribution": "© Norsk Polarinstitutt (NP_S100_Kartdata & NP_S0_Stedsnavn, CC BY 4.0)"
+              }
+            },
+            "layers": [
+              { "id": "background-ocean", "type": "background", "paint": { "background-color": "#D5E6F2" } },
+              { "id": "svalbard-land-fill", "type": "fill", "source": "svalbard", "source-layer": "land", "paint": { "fill-color": "#F4F1EA" } },
+              { "id": "svalbard-glaciers-fill", "type": "fill", "source": "svalbard", "source-layer": "glaciers", "paint": { "fill-color": "#FFFFFF", "fill-opacity": 0.92 } },
+              { "id": "svalbard-glaciers-outline", "type": "line", "source": "svalbard", "source-layer": "glaciers", "paint": { "line-color": "#7CC0E6", "line-width": 1 } },
+              { "id": "svalbard-contours", "type": "line", "source": "svalbard", "source-layer": "contours", "minzoom": 8, "paint": { "line-color": "#B5A88F", "line-width": 0.7, "line-opacity": 0.75 } },
+              { "id": "svalbard-lakes-fill", "type": "fill", "source": "svalbard", "source-layer": "lakes", "paint": { "fill-color": "#A8D5EE" } },
+              { "id": "svalbard-coastline", "type": "line", "source": "svalbard", "source-layer": "land", "paint": { "line-color": "#648399", "line-width": 1.1 } },
+              { "id": "svalbard-cabins", "type": "circle", "source": "svalbard", "source-layer": "cabins", "minzoom": 8, "paint": { "circle-radius": 3.5, "circle-color": "#C2410C", "circle-stroke-color": "#FFFFFF", "circle-stroke-width": 1.2 } },
+              {
+                "id": "svalbard-places-major",
+                "type": "symbol",
+                "source": "svalbard",
+                "source-layer": "places",
+                "minzoom": 4,
+                "filter": ["<=", ["to-number", ["coalesce", ["get", "prioritet"], 5]], 2],
+                "layout": {
+                  "text-field": ["get", "skrivemaate"],
+                  "text-font": ["Noto Sans Bold"],
+                  "text-size": ["interpolate", ["linear"], ["zoom"], 4, 11, 8, 14, 12, 16],
+                  "text-rotation-alignment": "viewport",
+                  "text-pitch-alignment": "viewport"
+                },
+                "paint": { "text-color": "#0F172A", "text-halo-color": "#FFFFFF", "text-halo-width": 1.8 }
+              },
+              {
+                "id": "svalbard-places-secondary",
+                "type": "symbol",
+                "source": "svalbard",
+                "source-layer": "places",
+                "minzoom": 6,
+                "filter": [">", ["to-number", ["coalesce", ["get", "prioritet"], 5]], 2],
+                "layout": {
+                  "text-field": ["get", "skrivemaate"],
+                  "text-font": ["Noto Sans Regular"],
+                  "text-size": ["interpolate", ["linear"], ["zoom"], 6, 10, 10, 12.5, 14, 14],
+                  "text-rotation-alignment": "viewport",
+                  "text-pitch-alignment": "viewport"
+                },
+                "paint": { "text-color": "#334155", "text-halo-color": "#FFFFFF", "text-halo-width": 1.4 }
+              }
+            ]
+          }
+          EOF
+          fi
+
+      - name: Publish svalbard.pmtiles and style.json to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag || 'latest-tiles' }}
+        run: |
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" dist/svalbard.pmtiles dist/style.json --clobber
+          else
+            gh release create "$RELEASE_TAG" \
+              dist/svalbard.pmtiles \
+              dist/style.json \
+              --title "Svalbard Vector Tiles ($RELEASE_TAG)" \
+              --notes "Built automatically from Norsk Polarinstitutt NP_S100_SHP and NP_S0_Stedsnavn_FileGDB (EPSG:25833 -> EPSG:4326). Includes Course-Up ready MapLibre style.json." \
+              --latest
+          fi

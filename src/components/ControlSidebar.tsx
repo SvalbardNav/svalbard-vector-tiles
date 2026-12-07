@@ -41,12 +41,12 @@ interface ControlSidebarProps {
 }
 
 const LAYER_META: { key: MapLayerKey; label: string; source: string }[] = [
-  { key: 'land', label: 'Land & Coastline', source: 'S100_Land_f' },
-  { key: 'glaciers', label: 'Glaciers & Ice Caps', source: 'S100_Isbreer_f' },
-  { key: 'contours', label: 'Elevation Contours', source: 'S100_Hoydekurver_l' },
-  { key: 'lakes', label: 'Freshwater Lakes', source: 'S100_Vann_f' },
-  { key: 'cabins', label: 'Cabins & Stations', source: 'S100_Bygninger_p' },
-  { key: 'places', label: 'Place Names', source: 'S0_Stedsnavn' },
+  { key: 'land', label: 'Land & Coastline', source: 'S100_Land_f.shp' },
+  { key: 'glaciers', label: 'Glaciers & Ice Caps', source: 'S100_Isbreer_f.shp' },
+  { key: 'contours', label: 'Elevation Contours', source: 'S100_Koter_l.shp' },
+  { key: 'lakes', label: 'Freshwater Lakes', source: 'S100_Vann_f.shp' },
+  { key: 'cabins', label: 'Cabins & Stations', source: 'S100_TekniskSituasjon_p.shp' },
+  { key: 'places', label: 'Place Names', source: 'Stedsnavn.gdb' },
 ];
 
 export function ControlSidebar({

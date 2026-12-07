@@ -10,15 +10,15 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'GitHub Release tag (e.g. v1.0.0 or svalbard-2026)'
+        description: 'GitHub Release tag (e.g. v1.0.0 or latest-tiles)'
         required: false
         default: '${releaseTag}'
       s100_url:
-        description: 'Norsk Polarinstitutt NP_S100_Kartdata download URL'
+        description: 'Norsk Polarinstitutt NP_S100 Shapefile ZIP URL'
         required: false
         default: '${repo.s100DatasetUrl}'
       s0_stedsnavn_url:
-        description: 'Norsk Polarinstitutt NP_S0_Stedsnavn download URL'
+        description: 'Norsk Polarinstitutt NP_S0_Stedsnavn FileGDB ZIP URL'
         required: false
         default: '${repo.s0StedsnavnUrl}'
       min_zoom:
@@ -46,7 +46,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Install GDAL and build dependencies
         run: |
@@ -85,7 +85,7 @@ jobs:
             for url in "$@"; do
               echo "Attempting download: $url"
               if curl -fL --retry 3 --retry-delay 5 --connect-timeout 30 "$url" -o "$out" && unzip -tq "$out" >/dev/null 2>&1; then
-                echo "Verified archive from: $url ($(du -h "$out" | cut -f1))"
+                echo "Verified valid ZIP archive from: $url ($(du -h "$out" | cut -f1))"
                 return 0
               fi
               rm -f "$out"
@@ -94,23 +94,23 @@ jobs:
             return 1
           }
 
-          download_with_fallback data/raw/NP_S100_Kartdata.zip \\
+          download_with_fallback data/raw/NP_S100_SHP.zip \\
             "$S100_PRIMARY" \\
-            "https://geodata.npolar.no/kartdata/NP_S100_Kartdata_25833.zip" \\
-            "https://publicdatasets.data.npolar.no/kartdata/NP_S100_SHP.zip"
+            "https://publicdatasets.data.npolar.no/kartdata/NP_S100_SHP.zip" \\
+            "https://publicdata.npolar.no/kartdata/NP_S100_SHP.zip"
 
-          download_with_fallback data/raw/NP_S0_Stedsnavn.zip \\
+          download_with_fallback data/raw/NP_S0_Stedsnavn_FileGDB.zip \\
             "$S0_PRIMARY" \\
-            "https://geodata.npolar.no/kartdata/NP_S0_Stedsnavn_25833.zip" \\
-            "https://publicdatasets.data.npolar.no/kartdata/NP_S0_Stedsnavn_FileGDB.zip"
+            "https://publicdatasets.data.npolar.no/kartdata/NP_S0_Stedsnavn_FileGDB.zip" \\
+            "https://publicdata.npolar.no/kartdata/NP_S0_Stedsnavn_FileGDB.zip"
 
-          unzip -o -q data/raw/NP_S100_Kartdata.zip -d data/raw/s100
-          unzip -o -q data/raw/NP_S0_Stedsnavn.zip -d data/raw/s0
+          unzip -o -q data/raw/NP_S100_SHP.zip -d data/raw/s100
+          unzip -o -q data/raw/NP_S0_Stedsnavn_FileGDB.zip -d data/raw/s0
 
-          echo "=== Extracted S100 files ==="
-          find data/raw/s100 -maxdepth 3 | head -n 40
-          echo "=== Extracted S0 Stedsnavn files ==="
-          find data/raw/s0 -maxdepth 3 | head -n 40
+          echo "=== Extracted S100 Shapefiles ==="
+          find data/raw/s100 -iname "*.shp" | sort
+          echo "=== Extracted S0 Stedsnavn Containers ==="
+          find data/raw/s0 \\( -iname "*.gdb" -o -iname "*.shp" -o -iname "*.gpkg" \\) | sort
 
       - name: Extract and reproject layers (EPSG:25833 -> EPSG:4326)
         run: |
@@ -136,26 +136,20 @@ jobs:
           echo "Configured MapLibre style.json source URL: $PMTILES_URL"
 
       - name: Publish svalbard.pmtiles and style.json to GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: \${{ inputs.release_tag || '${releaseTag}' }}
-          name: Svalbard Vector Tiles (\${{ inputs.release_tag || '${releaseTag}' }})
-          make_latest: true
-          body: |
-            ## Svalbard Vector Tiles (\`svalbard.pmtiles\`)
-
-            Generated automatically from Norsk Polarinstitutt open cartographic datasets:
-            - **NP_S100_Kartdata** (land, glaciers, contours, lakes, cabins)
-            - **NP_S0_Stedsnavn** (official place names preserving \`skrivemaate\` and \`prioritet\`)
-
-            ### Downloads
-            - \`svalbard.pmtiles\` — Single-file PMTiles vector archive (EPSG:4326, z\${{ inputs.min_zoom || '${repo.minZoom}' }}–z\${{ inputs.max_zoom || '${repo.maxZoom}' }})
-            - \`style.json\` — Ready-to-use MapLibre GL style configured with \`text-rotation-alignment: viewport\` for upright labels in Course-Up mode.
-
-            *Attribution: © Norsk Polarinstitutt (CC BY 4.0)*
-          files: |
-            dist/svalbard.pmtiles
-            dist/style.json
+        env:
+          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: \${{ inputs.release_tag || '${releaseTag}' }}
+        run: |
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" dist/svalbard.pmtiles dist/style.json --clobber
+          else
+            gh release create "$RELEASE_TAG" \\
+              dist/svalbard.pmtiles \\
+              dist/style.json \\
+              --title "Svalbard Vector Tiles ($RELEASE_TAG)" \\
+              --notes "Built from Norsk Polarinstitutt NP_S100_SHP and NP_S0_Stedsnavn_FileGDB (EPSG:25833 -> EPSG:4326). Includes Course-Up ready MapLibre style.json (CC BY 4.0)." \\
+              --latest
+          fi
 `;
 }
 
@@ -169,103 +163,98 @@ OUT_DIR="\${3:-data/geojson}"
 
 mkdir -p "$OUT_DIR"
 
-# Find either a Shapefile matching a case-insensitive regex, or a layer inside a .gdb / .gpkg container
-extract_layer() {
+extract_shp() {
   local search_dir="$1"
   local pattern="$2"
   local out_file="$3"
-  local extra_sql="\${4:-}"
 
-  # 1. Try Shapefiles first
   local shp_file
   shp_file=$(find "$search_dir" -type f -iname "*.shp" | grep -iE "$pattern" | head -n 1 || true)
   if [[ -n "$shp_file" ]]; then
-    local layer_name
-    layer_name=$(basename "$shp_file" .shp)
-    echo "[ogr2ogr] Extracting SHP '$shp_file' -> '$out_file'"
-    if [[ -n "$extra_sql" ]]; then
-      ogr2ogr -f GeoJSONSeq \\
-        -s_srs EPSG:25833 -t_srs EPSG:4326 \\
-        -dialect SQLITE \\
-        -sql "\${extra_sql//__LAYER__/$layer_name}" \\
-        -lco RFC7946=YES \\
-        "$out_file" "$shp_file"
-    else
-      ogr2ogr -f GeoJSONSeq \\
-        -s_srs EPSG:25833 -t_srs EPSG:4326 \\
-        -lco RFC7946=YES \\
-        "$out_file" "$shp_file"
-    fi
+    echo "[ogr2ogr] Extracting '$shp_file' -> '$out_file'"
+    ogr2ogr -f GeoJSONSeq \\
+      -s_srs EPSG:25833 -t_srs EPSG:4326 \\
+      -lco RFC7946=YES \\
+      "$out_file" "$shp_file"
     return 0
   fi
 
-  # 2. Try File Geodatabase (.gdb) or GeoPackage (.gpkg)
-  local container
-  container=$(find "$search_dir" \\( -type d -iname "*.gdb" -o -type f -iname "*.gpkg" \\) | head -n 1 || true)
-  if [[ -n "$container" ]]; then
-    local matched_layer
-    matched_layer=$(ogrinfo -so -q "$container" | awk '{print $2}' | grep -iE "$pattern" | head -n 1 || true)
-    if [[ -n "$matched_layer" ]]; then
-      echo "[ogr2ogr] Extracting layer '$matched_layer' from '$container' -> '$out_file'"
-      if [[ -n "$extra_sql" ]]; then
-        ogr2ogr -f GeoJSONSeq \\
-          -s_srs EPSG:25833 -t_srs EPSG:4326 \\
-          -dialect SQLITE \\
-          -sql "\${extra_sql//__LAYER__/$matched_layer}" \\
-          -lco RFC7946=YES \\
-          "$out_file" "$container"
-      else
-        ogr2ogr -f GeoJSONSeq \\
-          -s_srs EPSG:25833 -t_srs EPSG:4326 \\
-          -lco RFC7946=YES \\
-          "$out_file" "$container" "$matched_layer"
-      fi
-      return 0
-    fi
-  fi
-
-  echo "::warning::No layer matched pattern '$pattern' in '$search_dir'; writing empty GeoJSONSeq."
+  echo "::warning::No shapefile matched '$pattern' in '$search_dir'; writing empty GeoJSONSeq."
   : > "$out_file"
 }
 
-echo "=== Extracting NP_S100_Kartdata (EPSG:25833 -> EPSG:4326) ==="
+echo "=== Extracting NP_S100_SHP (EPSG:25833 -> EPSG:4326) ==="
 
-# 1. Land polygons (S100_Land_f)
-extract_layer "$S100_DIR" "land(_f)?$" "$OUT_DIR/land.geojsonseq"
+# 1. Land polygons (S100_Land_f.shp)
+extract_shp "$S100_DIR" 'S100_Land_f\\.shp$' "$OUT_DIR/land.geojsonseq"
 
-# 2. Glaciers / Isbreer (S100_Isbreer_f)
-extract_layer "$S100_DIR" "(isbre|bre|glacier)(er)?(_f)?$" "$OUT_DIR/glaciers.geojsonseq"
+# 2. Glaciers / Isbreer (S100_Isbreer_f.shp)
+extract_shp "$S100_DIR" 'S100_Isbreer_f\\.shp$' "$OUT_DIR/glaciers.geojsonseq"
 
-# 3. Topographic contours / Hoydekurver (S100_Hoydekurver_l)
-extract_layer "$S100_DIR" "(hoydekurve|kontur|contour)(r)?(_l)?$" "$OUT_DIR/contours.geojsonseq"
+# 3. Topographic contours / Koter (S100_Koter_l.shp)
+extract_shp "$S100_DIR" 'S100_(Koter|Hoydekurver)_l\\.shp$' "$OUT_DIR/contours.geojsonseq"
 
-# 4. Lakes / Freshwater (S100_Vann_f / Innskjo / Innsjo)
-extract_layer "$S100_DIR" "(vann|innsjo|vatn|lake)(_f)?$" "$OUT_DIR/lakes.geojsonseq"
+# 4. Lakes / Freshwater (S100_Vann_f.shp)
+extract_shp "$S100_DIR" 'S100_Vann_f\\.shp$' "$OUT_DIR/lakes.geojsonseq"
 
-# 5. Cabins & Buildings (S100_Bygninger_p / Hytter)
-extract_layer "$S100_DIR" "(bygning|hytte|cabin|bygg)(er)?(_p)?$" "$OUT_DIR/cabins.geojsonseq"
+# 5. Cabins & Technical Structures (S100_TekniskSituasjon_p.shp)
+extract_shp "$S100_DIR" 'S100_(TekniskSituasjon|Bygninger|Hytte).*_p\\.shp$' "$OUT_DIR/cabins.geojsonseq"
 
 echo "=== Extracting NP_S0_Stedsnavn (preserving skrivemaate & prioritet) ==="
 
-# 6. Place names (S0_Stedsnavn) — normalize attribute casing via ogr2ogr + jq
-extract_layer "$S0_DIR" "(stedsnavn|place)" "$OUT_DIR/places_raw.geojsonseq"
+: > "$OUT_DIR/places.geojsonseq"
+GDB_DIR=$(find "$S0_DIR" -type d -iname "*.gdb" | head -n 1 || true)
 
-if [[ -s "$OUT_DIR/places_raw.geojsonseq" ]]; then
-  jq -c '
-    .properties |= (
-      with_entries(.key |= ascii_downcase)
-      | {
-          skrivemaate: (.skrivemaate // .skrivemate // .navn // .name // ""),
-          prioritet: ((.prioritet // .prio // 5) | tonumber? // 5)
-        }
-    )
-    | select(.properties.skrivemaate != "")
-  ' "$OUT_DIR/places_raw.geojsonseq" > "$OUT_DIR/places.geojsonseq"
+if [[ -n "$GDB_DIR" ]]; then
+  echo "Found File Geodatabase: $GDB_DIR"
+  ogrinfo -so -q "$GDB_DIR"
+
+  extract_gdb_places() {
+    local layer="$1"
+    local default_prio="$2"
+    if ogrinfo -so -q "$GDB_DIR" | awk '{print $2}' | grep -qx "$layer"; then
+      echo "[ogr2ogr] Extracting '$layer' (priority $default_prio)"
+      ogr2ogr -f GeoJSONSeq \\
+        -s_srs EPSG:25833 -t_srs EPSG:4326 \\
+        -lco RFC7946=YES \\
+        /vsistdout/ "$GDB_DIR" "$layer" \\
+      | jq -c --argjson p "$default_prio" '
+          .properties |= (
+            with_entries(.key |= ascii_downcase)
+            | {
+                skrivemaate: (.skrivemaate // .snavn // .textstring // .navn // .name // ""),
+                prioritet: ((.prioritet // .prio // $p) | tonumber? // $p),
+                terrengform: (.terrengform // .terrengfor // "")
+              }
+          )
+          | select(.properties.skrivemaate != "")
+        ' >> "$OUT_DIR/places.geojsonseq"
+    fi
+  }
+
+  extract_gdb_places "S2000_Stedsnavn_p" 1
+  extract_gdb_places "S1000_Stedsnavn_p" 2
+  extract_gdb_places "S250_Stedsnavn_p" 3
+  extract_gdb_places "S100_Stedsnavn_p" 4
 else
-  : > "$OUT_DIR/places.geojsonseq"
+  STEDS_SHP=$(find "$S0_DIR" -type f -iname "*.shp" | head -n 1 || true)
+  if [[ -n "$STEDS_SHP" ]]; then
+    ogr2ogr -f GeoJSONSeq \\
+      -s_srs EPSG:25833 -t_srs EPSG:4326 \\
+      -lco RFC7946=YES \\
+      /vsistdout/ "$STEDS_SHP" \\
+    | jq -c '
+        .properties |= (
+          with_entries(.key |= ascii_downcase)
+          | {
+              skrivemaate: (.skrivemaate // .snavn // .navn // .name // ""),
+              prioritet: ((.prioritet // .prio // 4) | tonumber? // 4)
+            }
+        )
+        | select(.properties.skrivemaate != "")
+      ' > "$OUT_DIR/places.geojsonseq"
+  fi
 fi
-
-rm -f "$OUT_DIR/places_raw.geojsonseq"
 
 echo "=== Extraction complete ==="
 ls -lh "$OUT_DIR"
