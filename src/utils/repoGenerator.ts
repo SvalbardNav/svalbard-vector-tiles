@@ -126,28 +126,44 @@ jobs:
           ./scripts/build-pmtiles.sh data/geojson dist/svalbard.pmtiles "$MIN_ZOOM" "$MAX_ZOOM"
           ls -lh dist/svalbard.pmtiles
 
+      - name: Generate TopoSvalbard sprite sheet (1x & 2x)
+        run: |
+          python3 scripts/build-sprites.py dist
+          ls -lh dist/sprite*
+
       - name: Prepare release MapLibre style.json
         env:
           RELEASE_TAG: \${{ inputs.release_tag || '${releaseTag}' }}
         run: |
           mkdir -p dist
-          PMTILES_URL="pmtiles://https://github.com/\${{ github.repository }}/releases/download/\${RELEASE_TAG}/svalbard.pmtiles"
-          jq --arg url "$PMTILES_URL" '.sources.svalbard.url = $url' style/style.json > dist/style.json
+          RELEASE_BASE="https://github.com/\${{ github.repository }}/releases/download/\${RELEASE_TAG}"
+          PMTILES_URL="pmtiles://\${RELEASE_BASE}/svalbard.pmtiles"
+          SPRITE_URL="\${RELEASE_BASE}/sprite"
+          jq --arg url "$PMTILES_URL" --arg sprite "$SPRITE_URL" \\
+            '.sources.svalbard.url = $url | .sprite = $sprite' \\
+            style/style.json > dist/style.json
           echo "Configured MapLibre style.json source URL: $PMTILES_URL"
 
-      - name: Publish svalbard.pmtiles and style.json to GitHub Release
+      - name: Publish svalbard.pmtiles, style.json & sprites to GitHub Release
         env:
           GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: \${{ inputs.release_tag || '${releaseTag}' }}
         run: |
+          ASSETS=(
+            dist/svalbard.pmtiles
+            dist/style.json
+            dist/sprite.png
+            dist/sprite.json
+            dist/sprite@2x.png
+            dist/sprite@2x.json
+          )
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" dist/svalbard.pmtiles dist/style.json --clobber
+            gh release upload "$RELEASE_TAG" "\${ASSETS[@]}" --clobber
           else
             gh release create "$RELEASE_TAG" \\
-              dist/svalbard.pmtiles \\
-              dist/style.json \\
+              "\${ASSETS[@]}" \\
               --title "Svalbard Vector Tiles ($RELEASE_TAG)" \\
-              --notes "Built from Norsk Polarinstitutt NP_S100_SHP and NP_S0_Stedsnavn_FileGDB (EPSG:25833 -> EPSG:4326). Includes Course-Up ready MapLibre style.json (CC BY 4.0)." \\
+              --notes "Built from Norsk Polarinstitutt NP_S100_SHP and NP_S0_Stedsnavn_FileGDB (EPSG:25833 -> EPSG:4326) with official TopoSvalbard colors, symbols, and Course-Up ready MapLibre style.json (CC BY 4.0)." \\
               --latest
           fi
 `;
@@ -194,16 +210,23 @@ extract_shp "$S100_DIR" 'S100_Land_f\\.shp$' "$OUT_DIR/land.geojsonseq"
 # 2. Glaciers / Isbreer (S100_Isbreer_f.shp)
 extract_shp "$S100_DIR" 'S100_Isbreer_f\\.shp$' "$OUT_DIR/glaciers.geojsonseq"
 
-# 3. Topographic contours / Koter (S100_Koter_l.shp)
+# 3. Topographic contours / Koter (S100_Koter_l.shp — preserves HOEYDE & MEDIUM for land vs ice contours)
 extract_shp "$S100_DIR" 'S100_(Koter|Hoydekurver)_l\\.shp$' "$OUT_DIR/contours.geojsonseq"
 
-# 4. Lakes / Freshwater (S100_Vann_f.shp)
+# 4. Lakes / Freshwater (S100_Vann_f.shp) & Rivers (S100_Vann_l.shp)
 extract_shp "$S100_DIR" 'S100_Vann_f\\.shp$' "$OUT_DIR/lakes.geojsonseq"
+extract_shp "$S100_DIR" 'S100_Vann_l\\.shp$' "$OUT_DIR/rivers.geojsonseq"
 
-# 5. Cabins & Technical Structures (S100_TekniskSituasjon_p.shp)
+# 5. TopoSvalbard terrain & infrastructure layers (river plains, moraines, built-up footprints, roads)
+extract_shp "$S100_DIR" 'S100_Elvesletter_f\\.shp$' "$OUT_DIR/river_plains.geojsonseq"
+extract_shp "$S100_DIR" 'S100_Morener_f\\.shp$' "$OUT_DIR/moraines.geojsonseq"
+extract_shp "$S100_DIR" 'S100_TekniskSituasjon_f\\.shp$' "$OUT_DIR/builtup.geojsonseq"
+extract_shp "$S100_DIR" 'S100_TekniskSituasjon_l\\.shp$' "$OUT_DIR/roads.geojsonseq"
+
+# 6. Cabins & Technical Structures (S100_TekniskSituasjon_p.shp)
 extract_shp "$S100_DIR" 'S100_(TekniskSituasjon|Bygninger|Hytte).*_p\\.shp$' "$OUT_DIR/cabins.geojsonseq"
 
-echo "=== Extracting NP_S0_Stedsnavn (preserving skrivemaate & prioritet) ==="
+echo "=== Extracting NP_S0_Stedsnavn (preserving skrivemaate, prioritet & etikett) ==="
 
 : > "$OUT_DIR/places.geojsonseq"
 GDB_DIR=$(find "$S0_DIR" -type d -iname "*.gdb" | head -n 1 || true)
@@ -230,6 +253,7 @@ if [[ -n "$GDB_DIR" ]]; then
               | {
                   skrivemaate: (.skrivemaate // .snavn // .textstring // .navn // .name // ""),
                   prioritet: ((.prioritet // .prio // $p) | tonumber? // $p),
+                  etikett: ((.etikett // 131) | tonumber? // 131),
                   terrengform: (.terrengform // .terrengfor // "")
                 }
             )
@@ -257,7 +281,8 @@ else
             with_entries(.key |= ascii_downcase)
             | {
                 skrivemaate: (.skrivemaate // .snavn // .navn // .name // ""),
-                prioritet: ((.prioritet // .prio // 4) | tonumber? // 4)
+                prioritet: ((.prioritet // .prio // 4) | tonumber? // 4),
+                etikett: ((.etikett // 131) | tonumber? // 131)
               }
           )
         | select(.properties.skrivemaate != "")
@@ -284,7 +309,7 @@ mkdir -p "$(dirname "$OUT_PMTILES")"
 echo "=== Compiling individual layer tilesets with Felt tippecanoe ==="
 
 BASE_LAYERS=()
-for layer in land glaciers lakes cabins; do
+for layer in land glaciers lakes rivers river_plains moraines builtup roads cabins; do
   if [[ -s "$IN_DIR/\${layer}.geojsonseq" ]]; then
     BASE_LAYERS+=(-L "\${layer}:$IN_DIR/\${layer}.geojsonseq")
   fi
@@ -328,6 +353,8 @@ if [[ -s "$IN_DIR/places.geojsonseq" ]]; then
     --maximum-zoom="$MAX_ZOOM" \\
     --include=skrivemaate \\
     --include=prioritet \\
+    --include=etikett \\
+    --include=terrengform \\
     --order-by=prioritet \\
     --drop-rate=1.8 \\
     --extend-zooms-if-still-dropping \\
@@ -340,7 +367,7 @@ echo "=== Merging layers into unified $OUT_PMTILES ==="
 tile-join \\
   --force \\
   --no-tile-size-limit \\
-  --name="Svalbard Vector Tiles (NP S100 + S0)" \\
+  --name="Svalbard Vector Tiles (TopoSvalbard S100 + S0)" \\
   --attribution="© Norsk Polarinstitutt (CC BY 4.0)" \\
   -o "$OUT_PMTILES" \\
   "\${PARTS[@]}"
@@ -348,6 +375,114 @@ tile-join \\
 rm -f "$IN_DIR/base.pmtiles" "$IN_DIR/contours.pmtiles" "$IN_DIR/places.pmtiles"
 
 echo "Successfully built $OUT_PMTILES"
+`;
+}
+
+export function generateBuildSpritesScript(): string {
+  return `#!/usr/bin/env python3
+"""Generate official TopoSvalbard 1x and 2x MapLibre sprite sheets with zero external deps."""
+import json
+import os
+import struct
+import sys
+import zlib
+
+
+def write_png(path: str, width: int, height: int, pixels):
+    raw = bytearray()
+    for y in range(height):
+        raw.append(0)
+        for x in range(width):
+            raw.extend(pixels[y][x])
+
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(data))
+            + tag
+            + data
+            + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+        )
+
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    idat = zlib.compress(bytes(raw), 9)
+    with open(path, "wb") as f:
+        f.write(
+            b"\\x89PNG\\r\\n\\x1a\\n"
+            + chunk(b"IHDR", ihdr)
+            + chunk(b"IDAT", idat)
+            + chunk(b"IEND", b"")
+        )
+
+
+def build_sprite(out_dir: str, scale: int):
+    s = scale
+    width, height = 64 * s, 24 * s
+    px = [[(0, 0, 0, 0) for _ in range(width)] for _ in range(height)]
+
+    def rect(x0, y0, w, h, rgba):
+        for y in range(max(0, y0), min(height, y0 + h)):
+            for x in range(max(0, x0), min(width, x0 + w)):
+                px[y][x] = rgba
+
+    def circle(cx, cy, r, rgba):
+        r2 = r * r
+        for y in range(max(0, int(cy - r - 1)), min(height, int(cy + r + 2))):
+            for x in range(max(0, int(cx - r - 1)), min(width, int(cx + r + 2))):
+                if (x - cx) ** 2 + (y - cy) ** 2 <= r2:
+                    px[y][x] = rgba
+
+    # 1. toposvalbard-cabin (S100_TekniskSituasjon_p official #9C9C9C square cabin symbol)
+    rect(2 * s, 4 * s, 12 * s, 12 * s, (255, 255, 255, 255))
+    rect(3 * s, 5 * s, 10 * s, 10 * s, (77, 77, 77, 255))
+    rect(4 * s, 6 * s, 8 * s, 8 * s, (156, 156, 156, 255))
+
+    # 2. toposvalbard-settlement-major (Longyearbyen ringed settlement marker)
+    circle(28 * s, 10 * s, 7 * s, (255, 255, 255, 255))
+    circle(28 * s, 10 * s, 6 * s, (82, 82, 82, 255))
+    circle(28 * s, 10 * s, 4.5 * s, (255, 255, 255, 255))
+    circle(28 * s, 10 * s, 3 * s, (200, 50, 50, 255))
+
+    # 3. toposvalbard-settlement-minor (Ny-Alesund, Barentsburg, Pyramiden)
+    circle(48 * s, 10 * s, 5 * s, (255, 255, 255, 255))
+    circle(48 * s, 10 * s, 4 * s, (82, 82, 82, 255))
+    circle(48 * s, 10 * s, 2.5 * s, (255, 255, 255, 255))
+    circle(48 * s, 10 * s, 1.5 * s, (82, 82, 82, 255))
+
+    suffix = "@2x" if scale == 2 else ""
+    write_png(os.path.join(out_dir, f"sprite{suffix}.png"), width, height, px)
+    manifest = {
+        "toposvalbard-cabin": {
+            "width": 16 * s,
+            "height": 16 * s,
+            "x": 0,
+            "y": 2 * s,
+            "pixelRatio": s,
+        },
+        "toposvalbard-settlement-major": {
+            "width": 20 * s,
+            "height": 20 * s,
+            "x": 18 * s,
+            "y": 0,
+            "pixelRatio": s,
+        },
+        "toposvalbard-settlement-minor": {
+            "width": 16 * s,
+            "height": 16 * s,
+            "x": 40 * s,
+            "y": 2 * s,
+            "pixelRatio": s,
+        },
+    }
+    with open(os.path.join(out_dir, f"sprite{suffix}.json"), "w") as f:
+        json.dump(manifest, f, indent=2)
+
+
+if __name__ == "__main__":
+    target = sys.argv[1] if len(sys.argv) > 1 else "dist"
+    os.makedirs(target, exist_ok=True)
+    build_sprite(target, 1)
+    build_sprite(target, 2)
+    print(f"Generated TopoSvalbard 1x and 2x sprites in {target}")
 `;
 }
 
@@ -445,8 +580,8 @@ Automated GitHub Actions pipeline that builds a unified **Svalbard PMTiles vecto
 
 | Source Dataset | Extracted Layers | Native CRS | Output CRS | Preserved Attributes |
 | :--- | :--- | :--- | :--- | :--- |
-| \`NP_S100_Kartdata\` | \`land\`, \`glaciers\`, \`contours\`, \`lakes\`, \`cabins\` | \`EPSG:25833\` (ETRS89 / UTM 33N) | \`EPSG:4326\` | Geometry, \`hoyde\` (contours) |
-| \`NP_S0_Stedsnavn\` | \`places\` | \`EPSG:25833\` (ETRS89 / UTM 33N) | \`EPSG:4326\` | \`skrivemaate\`, \`prioritet\` |
+| \`NP_S100_SHP\` | \`land\`, \`glaciers\`, \`contours\`, \`lakes\`, \`rivers\`, \`river_plains\`, \`moraines\`, \`builtup\`, \`roads\`, \`cabins\` | \`EPSG:25833\` (ETRS89 / UTM 33N) | \`EPSG:4326\` | Geometry, \`HOEYDE\` & \`MEDIUM\` (dual land/glacier contours), \`KAT\` (built-up/runways) |
+| \`NP_S0_Stedsnavn_FileGDB\` | \`places\` | \`EPSG:25833\` (ETRS89 / UTM 33N) | \`EPSG:4326\` | \`skrivemaate\`, \`prioritet\`, \`etikett\` (land vs water/glacier color), \`terrengform\` |
 
 ## Repository Structure
 
@@ -454,12 +589,13 @@ Automated GitHub Actions pipeline that builds a unified **Svalbard PMTiles vecto
 ${name}/
 ├── .github/
 │   └── workflows/
-│       └── build-tiles.yml    # Builds GDAL + Felt tippecanoe, extracts layers, publishes Release
+│       └── build-tiles.yml    # Builds GDAL + Felt tippecanoe, extracts layers, generates sprites, publishes Release
 ├── scripts/
-│   ├── extract-layers.sh      # ogr2ogr EPSG:25833 -> EPSG:4326 GeoJSONSeq extraction
-│   └── build-pmtiles.sh       # tippecanoe & tile-join PMTiles compilation
+│   ├── extract-layers.sh      # ogr2ogr EPSG:25833 -> EPSG:4326 GeoJSONSeq extraction (all TopoSvalbard layers)
+│   ├── build-pmtiles.sh       # tippecanoe & tile-join PMTiles compilation
+│   └── build-sprites.py       # Generates 1x & 2x TopoSvalbard MapLibre sprite sheets (cabin & settlement symbols)
 ├── style/
-│   └── style.json             # MapLibre GL style (text-rotation-alignment: ${styleConfig.textRotationAlignment})
+│   └── style.json             # Official TopoSvalbard MapLibre GL style (text-rotation-alignment: ${styleConfig.textRotationAlignment})
 ├── preview/
 │   └── index.html             # Standalone MapLibre + PMTiles Course-Up demo
 └── README.md
@@ -472,15 +608,16 @@ ${name}/
 git init
 git branch -M main
 git add .
-git commit -m "Initial Svalbard PMTiles workflow and MapLibre style"
+git commit -m "Initial Svalbard PMTiles workflow and TopoSvalbard MapLibre style"
 git remote add origin https://github.com/${owner}/${name}.git
 git push -u origin main
 \`\`\`
 
-Then open **Actions → Build Svalbard PMTiles → Run workflow** in GitHub. When complete, \`svalbard.pmtiles\` and \`style.json\` will be published to your public GitHub Releases page:
+Then open **Actions → Build Svalbard PMTiles → Run workflow** in GitHub. When complete, \`svalbard.pmtiles\`, \`style.json\`, and the 1x/2x TopoSvalbard sprite sheets will be published to your public GitHub Releases page:
 
 - **PMTiles Archive:** \`${pmtilesUrl}\`
 - **MapLibre Style:** \`https://github.com/${owner}/${name}/releases/latest/download/style.json\`
+- **MapLibre Sprites:** \`https://github.com/${owner}/${name}/releases/latest/download/sprite\` (\`.png\`, \`.json\`, \`@2x.png\`, \`@2x.json\`)
 
 ## Course-Up Navigation Mode
 
@@ -495,7 +632,7 @@ This ensures official \`skrivemaate\` place names stay upright and legible as yo
 
 ## Data License & Attribution
 
-Map data © **Norsk Polarinstitutt** (\`geodata.npolar.no\`), licensed under **CC BY 4.0**.
+Map data © **Norsk Polarinstitutt** (\`geodata.npolar.no\`), licensed under **CC BY 4.0**. Symbology matches official **TopoSvalbard** (\`NP_Basiskart_Svalbard_WMS\`).
 `;
 }
 
@@ -524,28 +661,35 @@ export function generateRepositoryFiles(repo: RepoConfig, styleConfig: StyleConf
       path: '.github/workflows/build-tiles.yml',
       name: 'build-tiles.yml',
       language: 'yaml',
-      description: 'GitHub Actions workflow on ubuntu-latest: installs GDAL, compiles Felt tippecanoe, downloads NP_S100 & NP_S0 datasets, builds svalbard.pmtiles, and publishes to GitHub Releases.',
+      description: 'GitHub Actions workflow on ubuntu-latest: installs GDAL, compiles Felt tippecanoe, downloads NP_S100 & NP_S0 datasets, builds svalbard.pmtiles + TopoSvalbard sprites, and publishes to GitHub Releases.',
       content: generateBuildTilesWorkflow(repo),
     },
     {
       path: 'scripts/extract-layers.sh',
       name: 'extract-layers.sh',
       language: 'bash',
-      description: 'Extracts land, glaciers, contours, lakes, cabins, and S0_Stedsnavn from EPSG:25833 to EPSG:4326 GeoJSONSeq via ogr2ogr, normalizing skrivemaate and prioritet attributes.',
+      description: 'Extracts all TopoSvalbard S100 layers (land, glaciers, contours, lakes, rivers, river plains, moraines, builtup, roads, cabins) and S0_Stedsnavn from EPSG:25833 to EPSG:4326 GeoJSONSeq.',
       content: generateExtractLayersScript(),
     },
     {
       path: 'scripts/build-pmtiles.sh',
       name: 'build-pmtiles.sh',
       language: 'bash',
-      description: 'Compiles all 6 GeoJSON layers into a single svalbard.pmtiles archive with Felt tippecanoe and tile-join.',
+      description: 'Compiles all TopoSvalbard GeoJSON layers into a single svalbard.pmtiles archive with Felt tippecanoe and tile-join.',
       content: generateBuildPmtilesScript(repo),
+    },
+    {
+      path: 'scripts/build-sprites.py',
+      name: 'build-sprites.py',
+      language: 'python',
+      description: 'Zero-dependency Python script generating 1x and 2x MapLibre sprite PNGs and JSON manifests for official TopoSvalbard cabin and settlement symbols.',
+      content: generateBuildSpritesScript(),
     },
     {
       path: 'style/style.json',
       name: 'style.json',
       language: 'json',
-      description: 'Ready-to-use MapLibre GL style JSON pointing to the GitHub Release PMTiles archive with text-rotation-alignment: viewport for Course-Up mode.',
+      description: 'Official TopoSvalbard MapLibre GL style JSON pointing to the GitHub Release PMTiles archive and sprites with text-rotation-alignment: viewport for Course-Up mode.',
       content: styleJson,
     },
     {
@@ -559,7 +703,7 @@ export function generateRepositoryFiles(repo: RepoConfig, styleConfig: StyleConf
       path: 'README.md',
       name: 'README.md',
       language: 'markdown',
-      description: 'Setup documentation, git push commands, and Norsk Polarinstitutt attribution.',
+      description: 'Setup documentation, git push commands, TopoSvalbard layer reference, and Norsk Polarinstitutt attribution.',
       content: generateReadme(repo, styleConfig),
     },
     {
@@ -580,7 +724,7 @@ export async function downloadRepoZip(repo: RepoConfig, styleConfig: StyleConfig
 
   const files = generateRepositoryFiles(repo, styleConfig);
   for (const file of files) {
-    const isExecutable = file.path.endsWith('.sh');
+    const isExecutable = file.path.endsWith('.sh') || file.path.endsWith('.py');
     root.file(file.path, file.content, {
       unixPermissions: isExecutable ? '755' : '644',
     });

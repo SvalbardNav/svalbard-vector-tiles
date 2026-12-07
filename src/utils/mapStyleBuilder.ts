@@ -1,4 +1,5 @@
 import type {
+  ExpressionSpecification,
   FilterSpecification,
   LayerSpecification,
   StyleSpecification,
@@ -27,104 +28,173 @@ export interface ThemePalette {
   landStroke: string;
   glacierFill: string;
   glacierStroke: string;
+  moraineFill: string;
+  riverPlainFill: string;
+  riverLine: string;
+  builtupFill: string;
+  runwayFill: string;
+  roadLine: string;
   contourMinor: string;
   contourIndex: string;
+  contourGlacierMinor: string;
+  contourGlacierIndex: string;
   lakeFill: string;
   lakeStroke: string;
   cabinFill: string;
   cabinStroke: string;
   textPrimary: string;
   textSecondary: string;
+  textWater: string;
   textHalo: string;
+  textWaterHalo: string;
   routeLine: string;
 }
 
 export const THEME_PALETTES: Record<StyleTheme, ThemePalette> = {
   'arctic-daylight': {
-    name: 'Arctic Daylight (TopoSvalbard)',
-    description: 'High-contrast glacial white, muted tundra stone, and crisp fjord blue inspired by Norsk Polarinstitutt S100.',
-    ocean: '#D5E6F2',
-    land: '#F4F1EA',
-    landStroke: '#648399',
-    glacierFill: '#FFFFFF',
-    glacierStroke: '#7CC0E6',
-    contourMinor: '#C2B8A3',
-    contourIndex: '#998C73',
-    lakeFill: '#A8D5EE',
-    lakeStroke: '#4D8BB5',
-    cabinFill: '#C2410C',
-    cabinStroke: '#FFFFFF',
-    textPrimary: '#0F172A',
-    textSecondary: '#334155',
+    name: 'TopoSvalbard Official (toposvalbard.npolar.no)',
+    description:
+      'Exact official colors and square cabin symbols extracted directly from Norsk Polarinstitutt NP_Basiskart_Svalbard_WMS.',
+    ocean: '#C0E8FC',
+    land: '#E8DFC8',
+    landStroke: '#64C8FF',
+    glacierFill: '#F0FFFF',
+    glacierStroke: '#99DBFF',
+    moraineFill: '#D2D2D2',
+    riverPlainFill: '#D5E4F2',
+    riverLine: '#66C9FF',
+    builtupFill: '#FFC8C8',
+    runwayFill: '#D9B8B8',
+    roadLine: '#9C9C9C',
+    contourMinor: '#BF9D7C',
+    contourIndex: '#A37652',
+    contourGlacierMinor: '#99DBFF',
+    contourGlacierIndex: '#67B7E6',
+    lakeFill: '#D4EFFC',
+    lakeStroke: '#64C8FF',
+    cabinFill: '#9C9C9C',
+    cabinStroke: '#4D4D4D',
+    textPrimary: '#525252',
+    textSecondary: '#686868',
+    textWater: '#007FBF',
     textHalo: '#FFFFFF',
-    routeLine: '#1D4ED8',
+    textWaterHalo: '#E1E1E1',
+    routeLine: '#C83232',
   },
   'polar-night': {
     name: 'Polar Night (Cockpit Dark)',
-    description: 'Low-glare dark obsidian chart tuned for nocturnal vessel bridges, snowmobiles, and winter polar navigation.',
+    description:
+      'Low-glare dark obsidian chart tuned for nocturnal vessel bridges, snowmobiles, and winter polar navigation.',
     ocean: '#091522',
     land: '#182230',
     landStroke: '#385673',
     glacierFill: '#243B53',
     glacierStroke: '#60A5FA',
-    contourMinor: '#2D3C4E',
-    contourIndex: '#475E78',
+    moraineFill: '#273240',
+    riverPlainFill: '#1B2D40',
+    riverLine: '#38BDF8',
+    builtupFill: '#5C3038',
+    runwayFill: '#47363B',
+    roadLine: '#64748B',
+    contourMinor: '#3A4A5E',
+    contourIndex: '#5B738F',
+    contourGlacierMinor: '#3B6E9C',
+    contourGlacierIndex: '#60A5FA',
     lakeFill: '#0F2B46',
     lakeStroke: '#38BDF8',
     cabinFill: '#F97316',
     cabinStroke: '#091522',
     textPrimary: '#F1F5F9',
     textSecondary: '#CBD5E1',
+    textWater: '#7DD3FC',
     textHalo: '#091522',
+    textWaterHalo: '#091522',
     routeLine: '#38BDF8',
   },
   'nautical-chart': {
     name: 'Hydrographic Chart (S-57)',
-    description: 'Maritime plotter palette emphasizing coastline contrast, fjord channels, and sheltered cabins.',
+    description:
+      'Maritime plotter palette emphasizing coastline contrast, fjord channels, and sheltered cabins.',
     ocean: '#CFE8F3',
     land: '#ECE6CE',
     landStroke: '#334155',
     glacierFill: '#F5FAFD',
     glacierStroke: '#3B82F6',
+    moraineFill: '#D4D0C4',
+    riverPlainFill: '#D9E8F2',
+    riverLine: '#2563EB',
+    builtupFill: '#F5C2C2',
+    runwayFill: '#D6B8B8',
+    roadLine: '#78716C',
     contourMinor: '#B9AF90',
     contourIndex: '#857B5F',
+    contourGlacierMinor: '#93C5FD',
+    contourGlacierIndex: '#3B82F6',
     lakeFill: '#93C5FD',
     lakeStroke: '#2563EB',
     cabinFill: '#B91C1C',
     cabinStroke: '#FFFFFF',
     textPrimary: '#0F172A',
     textSecondary: '#1E293B',
+    textWater: '#0369A1',
     textHalo: '#F8FAFC',
+    textWaterHalo: '#E0F2FE',
     routeLine: '#0F766E',
   },
 };
 
-export function getPmtilesReleaseUrl(repo: RepoConfig): string {
+export function getReleaseBaseUrl(repo: RepoConfig): string {
   const owner = repo.githubOwner.trim() || 'your-username';
   const name = repo.repoName.trim() || 'svalbard-vector-tiles';
   if (repo.releaseTag.trim() && repo.releaseTag.trim() !== 'latest') {
-    return `https://github.com/${owner}/${name}/releases/download/${repo.releaseTag.trim()}/svalbard.pmtiles`;
+    return `https://github.com/${owner}/${name}/releases/download/${repo.releaseTag.trim()}`;
   }
-  return `https://github.com/${owner}/${name}/releases/latest/download/svalbard.pmtiles`;
+  return `https://github.com/${owner}/${name}/releases/latest/download`;
+}
+
+export function getPmtilesReleaseUrl(repo: RepoConfig): string {
+  return `${getReleaseBaseUrl(repo)}/svalbard.pmtiles`;
+}
+
+export function getSpriteReleaseUrl(repo: RepoConfig): string {
+  return `${getReleaseBaseUrl(repo)}/sprite`;
 }
 
 /**
  * Generates the production-ready MapLibre GL `style.json` shipped in the
- * GitHub Release alongside `svalbard.pmtiles`.
- * Configured with `text-rotation-alignment: "viewport"` and `text-pitch-alignment: "viewport"`
- * so labels stay upright in Course-Up navigation mode.
+ * GitHub Release alongside `svalbard.pmtiles` and the TopoSvalbard sprite sheet.
+ * Uses exact colors & symbology from `https://toposvalbard.npolar.no`
+ * (`NP_Basiskart_Svalbard_WMS`) plus `text-rotation-alignment: "viewport"`.
  */
 export function buildProductionStyleJson(repo: RepoConfig, styleConfig: StyleConfig): StyleSpecification {
   const p = THEME_PALETTES[styleConfig.theme];
   const pmtilesUrl = getPmtilesReleaseUrl(repo);
+  const spriteUrl = getSpriteReleaseUrl(repo);
   const rotationAlign = styleConfig.textRotationAlignment;
   const pitchAlign = styleConfig.textPitchAlignment;
 
-  const contourIndexFilter: FilterSpecification = [
+  const isIceContourExpr: ExpressionSpecification = [
     '==',
-    ['%', ['to-number', ['coalesce', ['get', 'hoyde'], ['get', 'HOYDE'], 0]], 250],
+    ['coalesce', ['get', 'MEDIUM'], ['get', 'medium'], ''],
+    'I',
+  ];
+
+  const isIndexContourExpr: ExpressionSpecification = [
+    '==',
+    ['%', ['to-number', ['coalesce', ['get', 'HOEYDE'], ['get', 'hoyde'], ['get', 'HOYDE'], 0]], 250],
     0,
   ];
+
+  const isWaterOrGlacierLabelExpr: ExpressionSpecification = [
+    '>=',
+    ['to-number', ['coalesce', ['get', 'etikett'], ['get', 'ETIKETT'], 131]],
+    200,
+  ];
+
+  const landMinorFilter: FilterSpecification = ['all', ['!', isIceContourExpr], ['!', isIndexContourExpr]];
+  const landIndexFilter: FilterSpecification = ['all', ['!', isIceContourExpr], isIndexContourExpr];
+  const iceMinorFilter: FilterSpecification = ['all', isIceContourExpr, ['!', isIndexContourExpr]];
+  const iceIndexFilter: FilterSpecification = ['all', isIceContourExpr, isIndexContourExpr];
 
   const productionLayers: LayerSpecification[] = [
     {
@@ -144,13 +214,22 @@ export function buildProductionStyleJson(repo: RepoConfig, styleConfig: StyleCon
       },
     },
     {
+      id: 'svalbard-river-plains-fill',
+      type: 'fill',
+      source: 'svalbard',
+      'source-layer': 'river_plains',
+      minzoom: 9,
+      paint: {
+        'fill-color': p.riverPlainFill,
+      },
+    },
+    {
       id: 'svalbard-glaciers-fill',
       type: 'fill',
       source: 'svalbard',
       'source-layer': 'glaciers',
       paint: {
         'fill-color': p.glacierFill,
-        'fill-opacity': 0.92,
       },
     },
     {
@@ -160,32 +239,82 @@ export function buildProductionStyleJson(repo: RepoConfig, styleConfig: StyleCon
       'source-layer': 'glaciers',
       paint: {
         'line-color': p.glacierStroke,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 5, 0.5, 11, 1.4],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 5, 0.4, 11, 1.0],
       },
     },
     {
-      id: 'svalbard-contours-minor',
+      id: 'svalbard-moraines-fill',
+      type: 'fill',
+      source: 'svalbard',
+      'source-layer': 'moraines',
+      minzoom: 9,
+      paint: {
+        'fill-color': p.moraineFill,
+      },
+    },
+    {
+      id: 'svalbard-builtup-fill',
+      type: 'fill',
+      source: 'svalbard',
+      'source-layer': 'builtup',
+      minzoom: 8,
+      paint: {
+        'fill-color': [
+          'match',
+          ['coalesce', ['get', 'KAT'], ['get', 'kat'], ''],
+          'Rullebane',
+          p.runwayFill,
+          p.builtupFill,
+        ],
+      },
+    },
+    // TopoSvalbard dual-color contours: brown (#BF9D7C / #A37652) on land, cyan (#99DBFF / #67B7E6) on glaciers
+    {
+      id: 'svalbard-contours-land-minor',
       type: 'line',
       source: 'svalbard',
       'source-layer': 'contours',
       minzoom: 9,
+      filter: landMinorFilter,
       paint: {
         'line-color': p.contourMinor,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.4, 13, 0.9],
-        'line-opacity': 0.72,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.55, 13, 0.85],
       },
     },
     {
-      id: 'svalbard-contours-index',
+      id: 'svalbard-contours-land-index',
       type: 'line',
       source: 'svalbard',
       'source-layer': 'contours',
       minzoom: 6,
-      filter: contourIndexFilter,
+      filter: landIndexFilter,
       paint: {
         'line-color': p.contourIndex,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 6, 0.6, 12, 1.5],
-        'line-opacity': 0.85,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 6, 0.65, 12, 1.25],
+      },
+    },
+    {
+      id: 'svalbard-contours-glacier-minor',
+      type: 'line',
+      source: 'svalbard',
+      'source-layer': 'contours',
+      minzoom: 9,
+      filter: iceMinorFilter,
+      paint: {
+        'line-color': p.contourGlacierMinor,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.55, 13, 0.85],
+      },
+    },
+    {
+      id: 'svalbard-contours-glacier-index',
+      type: 'line',
+      source: 'svalbard',
+      'source-layer': 'contours',
+      minzoom: 6,
+      filter: iceIndexFilter,
+      paint: {
+        'line-color': p.contourGlacierIndex,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 6, 0.65, 12, 1.25],
       },
     },
   ];
@@ -197,17 +326,20 @@ export function buildProductionStyleJson(repo: RepoConfig, styleConfig: StyleCon
       source: 'svalbard',
       'source-layer': 'contours',
       minzoom: 10,
-      filter: contourIndexFilter,
+      filter: isIndexContourExpr,
       layout: {
         'symbol-placement': 'line',
-        'text-field': ['concat', ['to-string', ['coalesce', ['get', 'hoyde'], ['get', 'HOYDE'], '']], ' m'],
+        'text-field': [
+          'to-string',
+          ['coalesce', ['get', 'HOEYDE'], ['get', 'hoyde'], ['get', 'HOYDE'], ''],
+        ],
         'text-font': ['Noto Sans Regular'],
-        'text-size': 10,
+        'text-size': 9.5,
         'text-rotation-alignment': rotationAlign,
         'text-pitch-alignment': pitchAlign,
       },
       paint: {
-        'text-color': p.contourIndex,
+        'text-color': ['case', isIceContourExpr, p.contourGlacierIndex, p.contourIndex],
         'text-halo-color': p.textHalo,
         'text-halo-width': 1.2,
       },
@@ -215,6 +347,17 @@ export function buildProductionStyleJson(repo: RepoConfig, styleConfig: StyleCon
   }
 
   productionLayers.push(
+    {
+      id: 'svalbard-rivers-line',
+      type: 'line',
+      source: 'svalbard',
+      'source-layer': 'rivers',
+      minzoom: 8,
+      paint: {
+        'line-color': p.riverLine,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 8, 0.6, 13, 1.1],
+      },
+    },
     {
       id: 'svalbard-lakes-fill',
       type: 'fill',
@@ -231,7 +374,7 @@ export function buildProductionStyleJson(repo: RepoConfig, styleConfig: StyleCon
       'source-layer': 'lakes',
       paint: {
         'line-color': p.lakeStroke,
-        'line-width': 0.8,
+        'line-width': 0.75,
       },
     },
     {
@@ -241,20 +384,31 @@ export function buildProductionStyleJson(repo: RepoConfig, styleConfig: StyleCon
       'source-layer': 'land',
       paint: {
         'line-color': p.landStroke,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 4, 0.7, 10, 1.6],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 4, 0.75, 11, 1.2],
       },
     },
     {
-      id: 'svalbard-cabins-points',
-      type: 'circle',
+      id: 'svalbard-roads-line',
+      type: 'line',
+      source: 'svalbard',
+      'source-layer': 'roads',
+      minzoom: 9,
+      paint: {
+        'line-color': p.roadLine,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.75, 13, 1.5],
+      },
+    },
+    {
+      id: 'svalbard-cabins-symbol',
+      type: 'symbol',
       source: 'svalbard',
       'source-layer': 'cabins',
-      minzoom: 7,
-      paint: {
-        'circle-radius': ['interpolate', ['linear'], ['zoom'], 7, 3, 12, 6],
-        'circle-color': p.cabinFill,
-        'circle-stroke-color': p.cabinStroke,
-        'circle-stroke-width': 1.5,
+      minzoom: 8,
+      layout: {
+        'icon-image': 'toposvalbard-cabin',
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 8, 0.65, 12, 1.0],
+        'icon-allow-overlap': true,
+        'icon-rotation-alignment': rotationAlign,
       },
     },
     {
@@ -263,11 +417,15 @@ export function buildProductionStyleJson(repo: RepoConfig, styleConfig: StyleCon
       source: 'svalbard',
       'source-layer': 'places',
       minzoom: 4,
-      filter: ['<=', ['to-number', ['coalesce', ['get', 'prioritet'], 5]], Math.min(2, styleConfig.maxPriorityLevel)],
+      filter: [
+        '<=',
+        ['to-number', ['coalesce', ['get', 'prioritet'], 5]],
+        Math.min(2, styleConfig.maxPriorityLevel),
+      ],
       layout: {
         'text-field': ['get', 'skrivemaate'],
         'text-font': ['Noto Sans Bold'],
-        'text-size': ['interpolate', ['linear'], ['zoom'], 4, 11, 8, 14, 12, 16],
+        'text-size': ['interpolate', ['linear'], ['zoom'], 4, 10.5, 8, 13, 12, 14.5],
         'text-rotation-alignment': rotationAlign,
         'text-pitch-alignment': pitchAlign,
         'text-anchor': 'center',
@@ -275,9 +433,9 @@ export function buildProductionStyleJson(repo: RepoConfig, styleConfig: StyleCon
         'symbol-sort-key': ['to-number', ['coalesce', ['get', 'prioritet'], 5]],
       },
       paint: {
-        'text-color': p.textPrimary,
-        'text-halo-color': p.textHalo,
-        'text-halo-width': 1.8,
+        'text-color': ['case', isWaterOrGlacierLabelExpr, p.textWater, p.textPrimary],
+        'text-halo-color': ['case', isWaterOrGlacierLabelExpr, p.textWaterHalo, p.textHalo],
+        'text-halo-width': 1.4,
       },
     },
     {
@@ -294,33 +452,35 @@ export function buildProductionStyleJson(repo: RepoConfig, styleConfig: StyleCon
       layout: {
         'text-field': ['get', 'skrivemaate'],
         'text-font': ['Noto Sans Regular'],
-        'text-size': ['interpolate', ['linear'], ['zoom'], 6, 10, 10, 12.5, 14, 14],
+        'text-size': ['interpolate', ['linear'], ['zoom'], 6, 9.5, 10, 11.5, 14, 13],
         'text-rotation-alignment': rotationAlign,
         'text-pitch-alignment': pitchAlign,
         'text-anchor': 'top',
-        'text-offset': [0, 0.4],
+        'text-offset': [0, 0.35],
         'text-padding': 3,
         'symbol-sort-key': ['to-number', ['coalesce', ['get', 'prioritet'], 5]],
       },
       paint: {
-        'text-color': p.textSecondary,
-        'text-halo-color': p.textHalo,
-        'text-halo-width': 1.4,
+        'text-color': ['case', isWaterOrGlacierLabelExpr, p.textWater, p.textSecondary],
+        'text-halo-color': ['case', isWaterOrGlacierLabelExpr, p.textWaterHalo, p.textHalo],
+        'text-halo-width': 1.2,
       },
     }
   );
 
   return {
     version: 8,
-    name: 'Svalbard Vector Topographic (Norsk Polarinstitutt S100 + S0)',
+    name: 'TopoSvalbard Official Vector Style (Norsk Polarinstitutt S100 + S0)',
     metadata: {
-      'svalbard:source': 'Norsk Polarinstitutt NP_S100_Kartdata & NP_S0_Stedsnavn (CC BY 4.0)',
+      'svalbard:source': 'Norsk Polarinstitutt NP_S100_SHP & NP_S0_Stedsnavn_FileGDB (CC BY 4.0)',
+      'svalbard:palette_reference': 'https://toposvalbard.npolar.no (NP_Basiskart_Svalbard_WMS)',
       'svalbard:crs_input': 'EPSG:25833',
       'svalbard:crs_output': 'EPSG:4326',
       'svalbard:course_up_ready': rotationAlign === 'viewport',
     },
     center: [16.0, 78.45],
     zoom: 6,
+    sprite: spriteUrl,
     glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
     sources: {
       svalbard: {
@@ -335,8 +495,8 @@ export function buildProductionStyleJson(repo: RepoConfig, styleConfig: StyleCon
 
 /**
  * Builds the live interactive MapLibre style for the in-app Svalbard preview.
- * Supports both the embedded Svalbard GeoJSON dataset AND an optional live
- * external `svalbard.pmtiles` URL via MapLibre + PMTiles protocol.
+ * Renders the exact TopoSvalbard colors, dual land/glacier contours, and crisp
+ * square cabin & settlement sprite symbols registered via map.addImage().
  */
 export function buildInteractivePreviewStyle(
   styleConfig: StyleConfig,
@@ -387,7 +547,25 @@ export function buildInteractivePreviewStyle(
 
   const vis = (enabled: boolean): 'visible' | 'none' => (enabled ? 'visible' : 'none');
 
-  const layers: StyleSpecification['layers'] = [
+  const isIceContourExpr: ExpressionSpecification = [
+    '==',
+    ['coalesce', ['get', 'MEDIUM'], ['get', 'medium'], ''],
+    'I',
+  ];
+
+  const isIndexContourExpr: ExpressionSpecification = [
+    '==',
+    ['%', ['to-number', ['coalesce', ['get', 'HOEYDE'], ['get', 'hoyde'], 0]], 250],
+    0,
+  ];
+
+  const isWaterOrGlacierLabelExpr: ExpressionSpecification = [
+    '>=',
+    ['to-number', ['coalesce', ['get', 'etikett'], ['get', 'ETIKETT'], 131]],
+    200,
+  ];
+
+  const layers: LayerSpecification[] = [
     {
       id: 'background-ocean',
       type: 'background',
@@ -411,7 +589,6 @@ export function buildInteractivePreviewStyle(
       layout: { visibility: vis(visibility.glaciers) },
       paint: {
         'fill-color': p.glacierFill,
-        'fill-opacity': 0.94,
       },
     },
     {
@@ -421,7 +598,7 @@ export function buildInteractivePreviewStyle(
       layout: { visibility: vis(visibility.glaciers) },
       paint: {
         'line-color': p.glacierStroke,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 4, 0.7, 10, 1.8],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 4, 0.6, 10, 1.2],
       },
     },
     {
@@ -432,17 +609,11 @@ export function buildInteractivePreviewStyle(
       paint: {
         'line-color': [
           'case',
-          ['==', ['%', ['to-number', ['coalesce', ['get', 'hoyde'], 0]], 500], 0],
-          p.contourIndex,
-          p.contourMinor,
+          isIceContourExpr,
+          ['case', isIndexContourExpr, p.contourGlacierIndex, p.contourGlacierMinor],
+          ['case', isIndexContourExpr, p.contourIndex, p.contourMinor],
         ],
-        'line-width': [
-          'case',
-          ['==', ['%', ['to-number', ['coalesce', ['get', 'hoyde'], 0]], 500], 0],
-          1.35,
-          0.75,
-        ],
-        'line-opacity': 0.85,
+        'line-width': ['case', isIndexContourExpr, 1.25, 0.75],
       },
     },
     {
@@ -461,7 +632,7 @@ export function buildInteractivePreviewStyle(
       layout: { visibility: vis(visibility.lakes) },
       paint: {
         'line-color': p.lakeStroke,
-        'line-width': 1,
+        'line-width': 0.85,
       },
     },
     {
@@ -471,7 +642,7 @@ export function buildInteractivePreviewStyle(
       layout: { visibility: vis(visibility.land) },
       paint: {
         'line-color': p.landStroke,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 4, 1.0, 10, 2.0],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 4, 0.9, 10, 1.5],
       },
     },
     {
@@ -480,51 +651,58 @@ export function buildInteractivePreviewStyle(
       source: 'expeditionRoute',
       paint: {
         'line-color': p.routeLine,
-        'line-width': 2.5,
+        'line-width': 2.2,
         'line-dasharray': [2, 1.5],
         'line-opacity': 0.85,
       },
     },
+    // TopoSvalbard square cabin icon (registered via map.addImage)
     {
       id: 'svalbard-cabins-points',
-      type: 'circle',
+      type: 'symbol',
       ...src('cabins'),
-      layout: { visibility: vis(visibility.cabins) },
-      paint: {
-        'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 3.5, 10, 6],
-        'circle-color': p.cabinFill,
-        'circle-stroke-color': p.cabinStroke,
-        'circle-stroke-width': 1.75,
+      layout: {
+        visibility: vis(visibility.cabins),
+        'icon-image': 'toposvalbard-cabin',
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 5, 0.75, 10, 1.1],
+        'icon-allow-overlap': true,
+        'icon-rotation-alignment': rotationAlign,
       },
     },
+    // TopoSvalbard settlement icons (Longyearbyen, Ny-Ålesund, Barentsburg, Pyramiden, Sveagruva)
     {
       id: 'svalbard-places-dots',
-      type: 'circle',
+      type: 'symbol',
       ...src('places'),
-      layout: { visibility: vis(visibility.places) },
-      filter: ['<=', ['to-number', ['coalesce', ['get', 'prioritet'], 5]], styleConfig.maxPriorityLevel],
-      paint: {
-        'circle-radius': [
+      layout: {
+        visibility: vis(visibility.places),
+        'icon-image': [
           'match',
-          ['to-number', ['coalesce', ['get', 'prioritet'], 5]],
-          1,
-          3.5,
-          2,
-          2.8,
-          2,
+          ['coalesce', ['get', 'settlement'], ''],
+          'major',
+          'toposvalbard-settlement-major',
+          'minor',
+          'toposvalbard-settlement-minor',
+          '',
         ],
-        'circle-color': p.textPrimary,
-        'circle-opacity': 0.45,
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 4, 0.8, 9, 1.1],
+        'icon-allow-overlap': true,
+        'icon-rotation-alignment': rotationAlign,
       },
+      filter: [
+        'all',
+        ['has', 'settlement'],
+        ['<=', ['to-number', ['coalesce', ['get', 'prioritet'], 5]], styleConfig.maxPriorityLevel],
+      ],
     },
     {
       id: 'expedition-vessel-halo',
       type: 'circle',
       source: 'expeditionVessel',
       paint: {
-        'circle-radius': 11,
+        'circle-radius': 10,
         'circle-color': p.routeLine,
-        'circle-opacity': 0.22,
+        'circle-opacity': 0.2,
       },
     },
     {
@@ -532,7 +710,7 @@ export function buildInteractivePreviewStyle(
       type: 'circle',
       source: 'expeditionVessel',
       paint: {
-        'circle-radius': 5.5,
+        'circle-radius': 5,
         'circle-color': p.routeLine,
         'circle-stroke-color': '#FFFFFF',
         'circle-stroke-width': 2,
@@ -550,14 +728,17 @@ export function buildInteractivePreviewStyle(
         layout: {
           visibility: vis(visibility.contours),
           'symbol-placement': 'line',
-          'text-field': ['concat', ['to-string', ['coalesce', ['get', 'hoyde'], '']], ' m'],
+          'text-field': [
+            'to-string',
+            ['coalesce', ['get', 'HOEYDE'], ['get', 'hoyde'], ''],
+          ],
           'text-font': ['Noto Sans Regular'],
-          'text-size': 10,
+          'text-size': 9.5,
           'text-rotation-alignment': rotationAlign,
           'text-pitch-alignment': pitchAlign,
         },
         paint: {
-          'text-color': p.contourIndex,
+          'text-color': ['case', isIceContourExpr, p.contourGlacierIndex, p.contourIndex],
           'text-halo-color': p.textHalo,
           'text-halo-width': 1.2,
         },
@@ -573,11 +754,11 @@ export function buildInteractivePreviewStyle(
           visibility: vis(visibility.places),
           'text-field': ['get', 'skrivemaate'],
           'text-font': ['Noto Sans Bold'],
-          'text-size': ['interpolate', ['linear'], ['zoom'], 4, 11, 8, 13.5, 11, 15],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 4, 10.5, 8, 13, 11, 14.5],
           'text-rotation-alignment': rotationAlign,
           'text-pitch-alignment': pitchAlign,
           'text-anchor': 'bottom',
-          'text-offset': [0, -0.4],
+          'text-offset': [0, -0.45],
           'text-padding': 4,
         },
         filter: [
@@ -586,9 +767,9 @@ export function buildInteractivePreviewStyle(
           Math.min(2, styleConfig.maxPriorityLevel),
         ],
         paint: {
-          'text-color': p.textPrimary,
-          'text-halo-color': p.textHalo,
-          'text-halo-width': 1.8,
+          'text-color': ['case', isWaterOrGlacierLabelExpr, p.textWater, p.textPrimary],
+          'text-halo-color': ['case', isWaterOrGlacierLabelExpr, p.textWaterHalo, p.textHalo],
+          'text-halo-width': 1.4,
         },
       },
       {
@@ -599,7 +780,7 @@ export function buildInteractivePreviewStyle(
           visibility: vis(visibility.places),
           'text-field': ['get', 'skrivemaate'],
           'text-font': ['Noto Sans Regular'],
-          'text-size': ['interpolate', ['linear'], ['zoom'], 5, 10, 9, 12, 12, 13.5],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 5, 9.5, 9, 11.5, 12, 13],
           'text-rotation-alignment': rotationAlign,
           'text-pitch-alignment': pitchAlign,
           'text-anchor': 'top',
@@ -612,9 +793,9 @@ export function buildInteractivePreviewStyle(
           ['<=', ['to-number', ['coalesce', ['get', 'prioritet'], 5]], styleConfig.maxPriorityLevel],
         ],
         paint: {
-          'text-color': p.textSecondary,
-          'text-halo-color': p.textHalo,
-          'text-halo-width': 1.4,
+          'text-color': ['case', isWaterOrGlacierLabelExpr, p.textWater, p.textSecondary],
+          'text-halo-color': ['case', isWaterOrGlacierLabelExpr, p.textWaterHalo, p.textHalo],
+          'text-halo-width': 1.2,
         },
       }
     );
@@ -622,7 +803,7 @@ export function buildInteractivePreviewStyle(
 
   return {
     version: 8,
-    name: 'Svalbard Vector Preview',
+    name: 'TopoSvalbard Vector Preview',
     glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
     sources,
     layers,

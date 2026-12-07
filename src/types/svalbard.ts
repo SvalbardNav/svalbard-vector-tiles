@@ -47,7 +47,7 @@ export interface SelectedMapFeature {
 export interface RepoFile {
   path: string;
   name: string;
-  language: 'yaml' | 'bash' | 'json' | 'html' | 'markdown' | 'text';
+  language: 'yaml' | 'bash' | 'python' | 'json' | 'html' | 'markdown' | 'text';
   description: string;
   content: string;
 }

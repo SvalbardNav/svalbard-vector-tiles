@@ -37,6 +37,7 @@ interface ProjectedLabel {
   id: string;
   text: string;
   prioritet: number;
+  etikett: number;
   navnetype: string;
   x: number;
   y: number;
@@ -44,6 +45,69 @@ interface ProjectedLabel {
 }
 
 let pmtilesProtocolRegistered = false;
+
+/**
+ * Draws crisp 2x retina TopoSvalbard map symbols onto offscreen canvases and
+ * registers them into the active MapLibre instance (`toposvalbard-cabin`,
+ * `toposvalbard-settlement-major`, `toposvalbard-settlement-minor`).
+ */
+function registerTopoSvalbardSymbols(map: maplibregl.Map, cabinFill: string, cabinStroke: string) {
+  const register = (id: string, size: number, draw: (ctx: CanvasRenderingContext2D, s: number) => void) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    draw(ctx, size);
+    const imgData = ctx.getImageData(0, 0, size, size);
+    if (map.hasImage(id)) {
+      map.removeImage(id);
+    }
+    map.addImage(id, imgData, { pixelRatio: 2 });
+  };
+
+  // Official TopoSvalbard S100_TekniskSituasjon_p crisp square building/cabin marker
+  register('toposvalbard-cabin', 16, (ctx) => {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(2, 2, 12, 12);
+    ctx.fillStyle = cabinStroke;
+    ctx.fillRect(3, 3, 10, 10);
+    ctx.fillStyle = cabinFill;
+    ctx.fillRect(4.5, 4.5, 7, 7);
+  });
+
+  // Official TopoSvalbard major settlement marker (Longyearbyen — ringed circle)
+  register('toposvalbard-settlement-major', 20, (ctx) => {
+    ctx.beginPath();
+    ctx.arc(10, 10, 7.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#525252';
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(10, 10, 3.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#C83232';
+    ctx.fill();
+  });
+
+  // Official TopoSvalbard secondary settlement marker (Ny-Ålesund, Barentsburg, Pyramiden)
+  register('toposvalbard-settlement-minor', 16, (ctx) => {
+    ctx.beginPath();
+    ctx.arc(8, 8, 5, 0, Math.PI * 2);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fill();
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = '#525252';
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(8, 8, 2.2, 0, Math.PI * 2);
+    ctx.fillStyle = '#525252';
+    ctx.fill();
+  });
+}
 
 function computeSegmentBearing(from: [number, number], to: [number, number]): number {
   const toRad = (deg: number) => (deg * Math.PI) / 180;
@@ -190,6 +254,7 @@ export function SvalbardMapExplorer({
         id: `${f.properties.skrivemaate}-${coords[0]}`,
         text: String(f.properties.skrivemaate),
         prioritet,
+        etikett: Number(f.properties.etikett ?? 131),
         navnetype: String(f.properties.navnetype ?? 'Stedsnavn'),
         x: pt.x,
         y: pt.y,
@@ -225,6 +290,8 @@ export function SvalbardMapExplorer({
     map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
 
     map.on('load', () => {
+      const pal = THEME_PALETTES[styleConfig.theme];
+      registerTopoSvalbardSymbols(map, pal.cabinFill, pal.cabinStroke);
       setMapReady(true);
       setMapError(null);
       updateProjectedLabels(map);
@@ -331,8 +398,12 @@ export function SvalbardMapExplorer({
     if (!map) return;
     setMapError(null);
     map.setStyle(mapStyle);
-    const onIdle = () => updateProjectedLabels(map);
-    map.once('styledata', onIdle);
+    const onStyleReady = () => {
+      const pal = THEME_PALETTES[styleConfig.theme];
+      registerTopoSvalbardSymbols(map, pal.cabinFill, pal.cabinStroke);
+      updateProjectedLabels(map);
+    };
+    map.once('styledata', onStyleReady);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapStyle]);
 
@@ -482,6 +553,13 @@ export function SvalbardMapExplorer({
               const rotateDeg =
                 styleConfig.textRotationAlignment === 'viewport' ? 0 : -bearing;
               const isMajor = lbl.prioritet <= 2;
+              const isWaterOrGlacier = lbl.etikett >= 200;
+              const textColor = isWaterOrGlacier
+                ? palette.textWater
+                : isMajor
+                ? palette.textPrimary
+                : palette.textSecondary;
+              const haloColor = isWaterOrGlacier ? palette.textWaterHalo : palette.textHalo;
               return (
                 <button
                   key={lbl.id}
@@ -495,6 +573,7 @@ export function SvalbardMapExplorer({
                       properties: {
                         skrivemaate: lbl.text,
                         prioritet: lbl.prioritet,
+                        etikett: lbl.etikett,
                         navnetype: lbl.navnetype,
                         source: 'S0_Stedsnavn',
                       },
@@ -502,10 +581,10 @@ export function SvalbardMapExplorer({
                   }
                   style={{
                     transform: `translate(${lbl.x}px, ${lbl.y}px) translate(-50%, -115%) rotate(${rotateDeg}deg)`,
-                    color: isMajor ? palette.textPrimary : palette.textSecondary,
+                    color: textColor,
                     textShadow: isDarkTheme
-                      ? `0 0 4px ${palette.textHalo}, 0 0 2px ${palette.textHalo}`
-                      : `0 0 4px ${palette.textHalo}, 0 0 2px ${palette.textHalo}, 0 1px 0 ${palette.textHalo}`,
+                      ? `0 0 4px ${haloColor}, 0 0 2px ${haloColor}`
+                      : `0 0 3px ${haloColor}, 0 0 2px ${haloColor}, 0 1px 0 ${haloColor}`,
                   }}
                   className={`pointer-events-auto absolute top-0 left-0 whitespace-nowrap select-none cursor-pointer transition-opacity hover:underline ${
                     isMajor

@@ -31,7 +31,7 @@ permissions:
 
 jobs:
   build-tiles:
-    name: Build & Publish svalbard.pmtiles
+    name: Build & Publish TopoSvalbard PMTiles
     runs-on: ubuntu-latest
 
     steps:
@@ -50,6 +50,7 @@ jobs:
             unzip \
             curl \
             jq \
+            python3 \
             ca-certificates
           ogr2ogr --version
 
@@ -102,7 +103,7 @@ jobs:
           echo "=== Extracted Stedsnavn Containers ==="
           find data/stedsnavn \( -iname "*.gdb" -o -iname "*.shp" -o -iname "*.gpkg" \) | sort
 
-      - name: Extract and reproject layers (EPSG:25833 -> EPSG:4326)
+      - name: Extract and reproject TopoSvalbard layers (EPSG:25833 -> EPSG:4326)
         run: |
           extract_shp() {
             local pattern="$1"
@@ -124,14 +125,19 @@ jobs:
             fi
           }
 
-          # Norsk Polarinstitutt NP_S100_SHP layers
+          # Core + full TopoSvalbard NP_S100_SHP layers
           extract_shp 'S100_Land_f\.shp$' geojson/land.geojsonseq
           extract_shp 'S100_Isbreer_f\.shp$' geojson/glaciers.geojsonseq
           extract_shp 'S100_(Koter|Hoydekurver)_l\.shp$' geojson/contours.geojsonseq
           extract_shp 'S100_Vann_f\.shp$' geojson/lakes.geojsonseq
+          extract_shp 'S100_Vann_l\.shp$' geojson/rivers.geojsonseq
+          extract_shp 'S100_Elvesletter_f\.shp$' geojson/river_plains.geojsonseq
+          extract_shp 'S100_Morener_f\.shp$' geojson/moraines.geojsonseq
+          extract_shp 'S100_TekniskSituasjon_f\.shp$' geojson/builtup.geojsonseq
+          extract_shp 'S100_TekniskSituasjon_l\.shp$' geojson/roads.geojsonseq
           extract_shp 'S100_(TekniskSituasjon|Bygninger|Hytte).*_p\.shp$' geojson/cabins.geojsonseq
 
-          # Norsk Polarinstitutt NP_S0_Stedsnavn (FileGDB or Shapefile)
+          # Norsk Polarinstitutt NP_S0_Stedsnavn (preserving skrivemaate, prioritet & etikett for TopoSvalbard colors)
           : > geojson/places.geojsonseq
           GDB_DIR=$(find data/stedsnavn -type d -iname "*.gdb" | head -n 1 || true)
           if [[ -n "$GDB_DIR" ]]; then
@@ -156,6 +162,7 @@ jobs:
                         | {
                             skrivemaate: (.skrivemaate // .snavn // .textstring // .navn // .name // ""),
                             prioritet: ((.prioritet // .prio // $p) | tonumber? // $p),
+                            etikett: ((.etikett // 131) | tonumber? // 131),
                             terrengform: (.terrengform // .terrengfor // "")
                           }
                       )
@@ -183,7 +190,8 @@ jobs:
                       with_entries(.key |= ascii_downcase)
                       | {
                           skrivemaate: (.skrivemaate // .snavn // .navn // .name // ""),
-                          prioritet: ((.prioritet // .prio // 4) | tonumber? // 4)
+                          prioritet: ((.prioritet // .prio // 4) | tonumber? // 4),
+                          etikett: ((.etikett // 131) | tonumber? // 131)
                         }
                     )
                   | select(.properties.skrivemaate != "")
@@ -199,7 +207,7 @@ jobs:
           MAX_ZOOM: ${{ inputs.max_zoom || '14' }}
         run: |
           BASE_LAYERS=()
-          for layer in land glaciers lakes cabins; do
+          for layer in land glaciers lakes rivers river_plains moraines builtup roads cabins; do
             if [[ -s "geojson/${layer}.geojsonseq" ]]; then
               BASE_LAYERS+=(-L "${layer}:geojson/${layer}.geojsonseq")
             fi
@@ -243,6 +251,8 @@ jobs:
               --maximum-zoom="$MAX_ZOOM" \
               --include=skrivemaate \
               --include=prioritet \
+              --include=etikett \
+              --include=terrengform \
               --order-by=prioritet \
               --drop-rate=1.8 \
               --extend-zooms-if-still-dropping \
@@ -253,44 +263,181 @@ jobs:
           tile-join \
             --force \
             --no-tile-size-limit \
-            --name="Svalbard Vector Tiles (NP S100 + S0)" \
+            --name="Svalbard Vector Tiles (TopoSvalbard S100 + S0)" \
             --attribution="© Norsk Polarinstitutt (CC BY 4.0)" \
             -o dist/svalbard.pmtiles \
             "${PARTS[@]}"
 
           ls -lh dist/svalbard.pmtiles
 
-      - name: Generate Course-Up ready MapLibre style.json
+      - name: Generate TopoSvalbard MapLibre sprite sheet (1x & 2x)
+        run: |
+          if [[ -f scripts/build-sprites.py ]]; then
+            python3 scripts/build-sprites.py dist
+          else
+            python3 - <<'PY'
+          import json, math, os, struct, zlib
+
+          def write_png(path, width, height, pixels):
+              raw = bytearray()
+              for y in range(height):
+                  raw.append(0)
+                  for x in range(width):
+                      raw.extend(pixels[y][x])
+              def chunk(tag, data):
+                  return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff)
+              ihdr = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+              idat = zlib.compress(bytes(raw), 9)
+              with open(path, "wb") as f:
+                  f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", idat) + chunk(b"IEND", b""))
+
+          def build_sprite(out_dir, scale):
+              s = scale
+              W, H = 64 * s, 24 * s
+              px = [[(0, 0, 0, 0) for _ in range(W)] for _ in range(H)]
+
+              def rect(x0, y0, w, h, rgba):
+                  for y in range(max(0, y0), min(H, y0 + h)):
+                      for x in range(max(0, x0), min(W, x0 + w)):
+                          px[y][x] = rgba
+
+              def circle(cx, cy, r, rgba):
+                  r2 = r * r
+                  for y in range(max(0, int(cy - r - 1)), min(H, int(cy + r + 2))):
+                      for x in range(max(0, int(cx - r - 1)), min(W, int(cx + r + 2))):
+                          if (x - cx) ** 2 + (y - cy) ** 2 <= r2:
+                              px[y][x] = rgba
+
+              # 1. toposvalbard-cabin (16x16 at 1x) — crisp official square #9C9C9C with #4D4D4D border & white halo
+              rect(2*s, 4*s, 12*s, 12*s, (255, 255, 255, 255))
+              rect(3*s, 5*s, 10*s, 10*s, (77, 77, 77, 255))
+              rect(4*s, 6*s, 8*s, 8*s, (156, 156, 156, 255))
+
+              # 2. toposvalbard-settlement-major (20x20 at 1x) — Longyearbyen ringed circle
+              circle(28*s, 10*s, 7*s, (255, 255, 255, 255))
+              circle(28*s, 10*s, 6*s, (82, 82, 82, 255))
+              circle(28*s, 10*s, 4.5*s, (255, 255, 255, 255))
+              circle(28*s, 10*s, 3*s, (200, 50, 50, 255))
+
+              # 3. toposvalbard-settlement-minor (16x16 at 1x)
+              circle(48*s, 10*s, 5*s, (255, 255, 255, 255))
+              circle(48*s, 10*s, 4*s, (82, 82, 82, 255))
+              circle(48*s, 10*s, 2.5*s, (255, 255, 255, 255))
+              circle(48*s, 10*s, 1.5*s, (82, 82, 82, 255))
+
+              suffix = "@2x" if scale == 2 else ""
+              write_png(os.path.join(out_dir, f"sprite{suffix}.png"), W, H, px)
+              manifest = {
+                  "toposvalbard-cabin": {"width": 16*s, "height": 16*s, "x": 0, "y": 2*s, "pixelRatio": s},
+                  "toposvalbard-settlement-major": {"width": 20*s, "height": 20*s, "x": 18*s, "y": 0, "pixelRatio": s},
+                  "toposvalbard-settlement-minor": {"width": 16*s, "height": 16*s, "x": 40*s, "y": 2*s, "pixelRatio": s},
+              }
+              with open(os.path.join(out_dir, f"sprite{suffix}.json"), "w") as f:
+                  json.dump(manifest, f, indent=2)
+
+          os.makedirs("dist", exist_ok=True)
+          build_sprite("dist", 1)
+          build_sprite("dist", 2)
+          PY
+          fi
+          ls -lh dist/sprite*
+
+      - name: Generate TopoSvalbard Course-Up MapLibre style.json
         env:
           RELEASE_TAG: ${{ inputs.release_tag || 'latest-tiles' }}
         run: |
-          PMTILES_URL="pmtiles://https://github.com/${{ github.repository }}/releases/download/${RELEASE_TAG}/svalbard.pmtiles"
+          RELEASE_BASE="https://github.com/${{ github.repository }}/releases/download/${RELEASE_TAG}"
+          PMTILES_URL="pmtiles://${RELEASE_BASE}/svalbard.pmtiles"
+          SPRITE_URL="${RELEASE_BASE}/sprite"
           if [[ -f style/style.json ]]; then
-            jq --arg url "$PMTILES_URL" '.sources.svalbard.url = $url' style/style.json > dist/style.json
+            jq --arg url "$PMTILES_URL" --arg sprite "$SPRITE_URL" \
+              '.sources.svalbard.url = $url | .sprite = $sprite' \
+              style/style.json > dist/style.json
           else
             cat > dist/style.json <<EOF
           {
             "version": 8,
-            "name": "Svalbard Vector Topographic (Norsk Polarinstitutt S100 + S0)",
+            "name": "TopoSvalbard Official Vector Style (Norsk Polarinstitutt S100 + S0)",
             "center": [16.0, 78.45],
             "zoom": 6,
+            "sprite": "${SPRITE_URL}",
             "glyphs": "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf",
             "sources": {
               "svalbard": {
                 "type": "vector",
                 "url": "${PMTILES_URL}",
-                "attribution": "© Norsk Polarinstitutt (NP_S100_Kartdata & NP_S0_Stedsnavn, CC BY 4.0)"
+                "attribution": "© Norsk Polarinstitutt (NP_S100_SHP & NP_S0_Stedsnavn_FileGDB, CC BY 4.0)"
               }
             },
             "layers": [
-              { "id": "background-ocean", "type": "background", "paint": { "background-color": "#D5E6F2" } },
-              { "id": "svalbard-land-fill", "type": "fill", "source": "svalbard", "source-layer": "land", "paint": { "fill-color": "#F4F1EA" } },
-              { "id": "svalbard-glaciers-fill", "type": "fill", "source": "svalbard", "source-layer": "glaciers", "paint": { "fill-color": "#FFFFFF", "fill-opacity": 0.92 } },
-              { "id": "svalbard-glaciers-outline", "type": "line", "source": "svalbard", "source-layer": "glaciers", "paint": { "line-color": "#7CC0E6", "line-width": 1 } },
-              { "id": "svalbard-contours", "type": "line", "source": "svalbard", "source-layer": "contours", "minzoom": 8, "paint": { "line-color": "#B5A88F", "line-width": 0.7, "line-opacity": 0.75 } },
-              { "id": "svalbard-lakes-fill", "type": "fill", "source": "svalbard", "source-layer": "lakes", "paint": { "fill-color": "#A8D5EE" } },
-              { "id": "svalbard-coastline", "type": "line", "source": "svalbard", "source-layer": "land", "paint": { "line-color": "#648399", "line-width": 1.1 } },
-              { "id": "svalbard-cabins", "type": "circle", "source": "svalbard", "source-layer": "cabins", "minzoom": 8, "paint": { "circle-radius": 3.5, "circle-color": "#C2410C", "circle-stroke-color": "#FFFFFF", "circle-stroke-width": 1.2 } },
+              { "id": "background-ocean", "type": "background", "paint": { "background-color": "#C0E8FC" } },
+              { "id": "svalbard-land-fill", "type": "fill", "source": "svalbard", "source-layer": "land", "paint": { "fill-color": "#E8DFC8" } },
+              { "id": "svalbard-river-plains-fill", "type": "fill", "source": "svalbard", "source-layer": "river_plains", "minzoom": 9, "paint": { "fill-color": "#D5E4F2" } },
+              { "id": "svalbard-glaciers-fill", "type": "fill", "source": "svalbard", "source-layer": "glaciers", "paint": { "fill-color": "#F0FFFF" } },
+              { "id": "svalbard-glaciers-outline", "type": "line", "source": "svalbard", "source-layer": "glaciers", "paint": { "line-color": "#99DBFF", "line-width": 0.75 } },
+              { "id": "svalbard-moraines-fill", "type": "fill", "source": "svalbard", "source-layer": "moraines", "minzoom": 9, "paint": { "fill-color": "#D2D2D2" } },
+              {
+                "id": "svalbard-builtup-fill",
+                "type": "fill",
+                "source": "svalbard",
+                "source-layer": "builtup",
+                "minzoom": 8,
+                "paint": { "fill-color": ["match", ["coalesce", ["get", "KAT"], ["get", "kat"], ""], "Rullebane", "#D9B8B8", "#FFC8C8"] }
+              },
+              {
+                "id": "svalbard-contours-land-minor",
+                "type": "line",
+                "source": "svalbard",
+                "source-layer": "contours",
+                "minzoom": 9,
+                "filter": ["all", ["!=", ["coalesce", ["get", "MEDIUM"], ""], "I"], ["!=", ["%", ["to-number", ["coalesce", ["get", "HOEYDE"], 0]], 250], 0]],
+                "paint": { "line-color": "#BF9D7C", "line-width": 0.75 }
+              },
+              {
+                "id": "svalbard-contours-land-index",
+                "type": "line",
+                "source": "svalbard",
+                "source-layer": "contours",
+                "minzoom": 6,
+                "filter": ["all", ["!=", ["coalesce", ["get", "MEDIUM"], ""], "I"], ["==", ["%", ["to-number", ["coalesce", ["get", "HOEYDE"], 0]], 250], 0]],
+                "paint": { "line-color": "#A37652", "line-width": 1.15 }
+              },
+              {
+                "id": "svalbard-contours-glacier-minor",
+                "type": "line",
+                "source": "svalbard",
+                "source-layer": "contours",
+                "minzoom": 9,
+                "filter": ["all", ["==", ["coalesce", ["get", "MEDIUM"], ""], "I"], ["!=", ["%", ["to-number", ["coalesce", ["get", "HOEYDE"], 0]], 250], 0]],
+                "paint": { "line-color": "#99DBFF", "line-width": 0.75 }
+              },
+              {
+                "id": "svalbard-contours-glacier-index",
+                "type": "line",
+                "source": "svalbard",
+                "source-layer": "contours",
+                "minzoom": 6,
+                "filter": ["all", ["==", ["coalesce", ["get", "MEDIUM"], ""], "I"], ["==", ["%", ["to-number", ["coalesce", ["get", "HOEYDE"], 0]], 250], 0]],
+                "paint": { "line-color": "#67B7E6", "line-width": 1.15 }
+              },
+              { "id": "svalbard-rivers-line", "type": "line", "source": "svalbard", "source-layer": "rivers", "minzoom": 8, "paint": { "line-color": "#66C9FF", "line-width": 0.75 } },
+              { "id": "svalbard-lakes-fill", "type": "fill", "source": "svalbard", "source-layer": "lakes", "paint": { "fill-color": "#D4EFFC" } },
+              { "id": "svalbard-lakes-outline", "type": "line", "source": "svalbard", "source-layer": "lakes", "paint": { "line-color": "#64C8FF", "line-width": 0.75 } },
+              { "id": "svalbard-coastline", "type": "line", "source": "svalbard", "source-layer": "land", "paint": { "line-color": "#64C8FF", "line-width": 0.9 } },
+              { "id": "svalbard-roads-line", "type": "line", "source": "svalbard", "source-layer": "roads", "minzoom": 9, "paint": { "line-color": "#9C9C9C", "line-width": 0.85 } },
+              {
+                "id": "svalbard-cabins-symbol",
+                "type": "symbol",
+                "source": "svalbard",
+                "source-layer": "cabins",
+                "minzoom": 8,
+                "layout": {
+                  "icon-image": "toposvalbard-cabin",
+                  "icon-size": ["interpolate", ["linear"], ["zoom"], 8, 0.65, 12, 1.0],
+                  "icon-allow-overlap": true,
+                  "icon-rotation-alignment": "viewport"
+                }
+              },
               {
                 "id": "svalbard-places-major",
                 "type": "symbol",
@@ -301,11 +448,15 @@ jobs:
                 "layout": {
                   "text-field": ["get", "skrivemaate"],
                   "text-font": ["Noto Sans Bold"],
-                  "text-size": ["interpolate", ["linear"], ["zoom"], 4, 11, 8, 14, 12, 16],
+                  "text-size": ["interpolate", ["linear"], ["zoom"], 4, 10.5, 8, 13, 12, 14.5],
                   "text-rotation-alignment": "viewport",
                   "text-pitch-alignment": "viewport"
                 },
-                "paint": { "text-color": "#0F172A", "text-halo-color": "#FFFFFF", "text-halo-width": 1.8 }
+                "paint": {
+                  "text-color": ["case", [">=", ["to-number", ["coalesce", ["get", "etikett"], 131]], 200], "#007FBF", "#525252"],
+                  "text-halo-color": ["case", [">=", ["to-number", ["coalesce", ["get", "etikett"], 131]], 200], "#E1E1E1", "#FFFFFF"],
+                  "text-halo-width": 1.4
+                }
               },
               {
                 "id": "svalbard-places-secondary",
@@ -317,29 +468,40 @@ jobs:
                 "layout": {
                   "text-field": ["get", "skrivemaate"],
                   "text-font": ["Noto Sans Regular"],
-                  "text-size": ["interpolate", ["linear"], ["zoom"], 6, 10, 10, 12.5, 14, 14],
+                  "text-size": ["interpolate", ["linear"], ["zoom"], 6, 9.5, 10, 11.5, 14, 13],
                   "text-rotation-alignment": "viewport",
                   "text-pitch-alignment": "viewport"
                 },
-                "paint": { "text-color": "#334155", "text-halo-color": "#FFFFFF", "text-halo-width": 1.4 }
+                "paint": {
+                  "text-color": ["case", [">=", ["to-number", ["coalesce", ["get", "etikett"], 131]], 200], "#007FBF", "#686868"],
+                  "text-halo-color": ["case", [">=", ["to-number", ["coalesce", ["get", "etikett"], 131]], 200], "#E1E1E1", "#FFFFFF"],
+                  "text-halo-width": 1.2
+                }
               }
             ]
           }
           EOF
           fi
 
-      - name: Publish svalbard.pmtiles and style.json to GitHub Release
+      - name: Publish svalbard.pmtiles, style.json & sprites to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ inputs.release_tag || 'latest-tiles' }}
         run: |
+          ASSETS=(
+            dist/svalbard.pmtiles
+            dist/style.json
+            dist/sprite.png
+            dist/sprite.json
+            dist/sprite@2x.png
+            dist/sprite@2x.json
+          )
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" dist/svalbard.pmtiles dist/style.json --clobber
+            gh release upload "$RELEASE_TAG" "${ASSETS[@]}" --clobber
           else
             gh release create "$RELEASE_TAG" \
-              dist/svalbard.pmtiles \
-              dist/style.json \
+              "${ASSETS[@]}" \
               --title "Svalbard Vector Tiles ($RELEASE_TAG)" \
-              --notes "Built automatically from Norsk Polarinstitutt NP_S100_SHP and NP_S0_Stedsnavn_FileGDB (EPSG:25833 -> EPSG:4326). Includes Course-Up ready MapLibre style.json." \
+              --notes "Built automatically from Norsk Polarinstitutt NP_S100_SHP and NP_S0_Stedsnavn_FileGDB (EPSG:25833 -> EPSG:4326) with official TopoSvalbard colors, dual land/glacier contours, sprite symbols, and Course-Up ready MapLibre style.json." \
               --latest
           fi

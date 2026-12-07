@@ -636,10 +636,10 @@ export const SVALBARD_GLACIERS_GEOJSON: GeoJsonFeatureCollection = {
 export const SVALBARD_CONTOURS_GEOJSON: GeoJsonFeatureCollection = {
   type: 'FeatureCollection',
   features: [
-    // Nordenskiöld Land ridge contours around Longyearbyen / Adventdalen / Nordenskiöldfjellet
+    // Nordenskiöld Land ridge contours around Longyearbyen / Adventdalen / Nordenskiöldfjellet (Land: MEDIUM = ' ')
     {
       type: 'Feature',
-      properties: { hoyde: 250, index: true, region: 'Nordenskiöld Land', source: 'S100_Hoydekurver_l' },
+      properties: { HOEYDE: 250, hoyde: 250, MEDIUM: ' ', index: true, region: 'Nordenskiöld Land', source: 'S100_Koter_l' },
       geometry: {
         type: 'LineString',
         coordinates: [
@@ -656,7 +656,7 @@ export const SVALBARD_CONTOURS_GEOJSON: GeoJsonFeatureCollection = {
     },
     {
       type: 'Feature',
-      properties: { hoyde: 500, index: true, region: 'Nordenskiöldfjellet', source: 'S100_Hoydekurver_l' },
+      properties: { HOEYDE: 500, hoyde: 500, MEDIUM: ' ', index: true, region: 'Nordenskiöldfjellet', source: 'S100_Koter_l' },
       geometry: {
         type: 'LineString',
         coordinates: [
@@ -672,7 +672,7 @@ export const SVALBARD_CONTOURS_GEOJSON: GeoJsonFeatureCollection = {
     },
     {
       type: 'Feature',
-      properties: { hoyde: 750, index: false, region: 'Nordenskiöldfjellet', source: 'S100_Hoydekurver_l' },
+      properties: { HOEYDE: 750, hoyde: 750, MEDIUM: ' ', index: false, region: 'Nordenskiöldfjellet', source: 'S100_Koter_l' },
       geometry: {
         type: 'LineString',
         coordinates: [
@@ -687,7 +687,7 @@ export const SVALBARD_CONTOURS_GEOJSON: GeoJsonFeatureCollection = {
     },
     {
       type: 'Feature',
-      properties: { hoyde: 1000, index: true, region: 'Nordenskiöldfjellet Peak', source: 'S100_Hoydekurver_l' },
+      properties: { HOEYDE: 1000, hoyde: 1000, MEDIUM: ' ', index: true, region: 'Nordenskiöldfjellet Peak', source: 'S100_Koter_l' },
       geometry: {
         type: 'LineString',
         coordinates: [
@@ -699,10 +699,10 @@ export const SVALBARD_CONTOURS_GEOJSON: GeoJsonFeatureCollection = {
         ],
       },
     },
-    // Newtontoppen / Atomfjella massif (highest peak on Svalbard: 1713m)
+    // Newtontoppen / Atomfjella massif (Glacier ice contours: MEDIUM = 'I')
     {
       type: 'Feature',
-      properties: { hoyde: 500, index: true, region: 'Atomfjella', source: 'S100_Hoydekurver_l' },
+      properties: { HOEYDE: 500, hoyde: 500, MEDIUM: 'I', index: true, region: 'Atomfjella', source: 'S100_Koter_l' },
       geometry: {
         type: 'LineString',
         coordinates: [
@@ -717,7 +717,7 @@ export const SVALBARD_CONTOURS_GEOJSON: GeoJsonFeatureCollection = {
     },
     {
       type: 'Feature',
-      properties: { hoyde: 1000, index: true, region: 'Newtontoppen Massif', source: 'S100_Hoydekurver_l' },
+      properties: { HOEYDE: 1000, hoyde: 1000, MEDIUM: 'I', index: true, region: 'Newtontoppen Massif', source: 'S100_Koter_l' },
       geometry: {
         type: 'LineString',
         coordinates: [
@@ -731,7 +731,7 @@ export const SVALBARD_CONTOURS_GEOJSON: GeoJsonFeatureCollection = {
     },
     {
       type: 'Feature',
-      properties: { hoyde: 1500, index: true, region: 'Newtontoppen (1713 m)', source: 'S100_Hoydekurver_l' },
+      properties: { HOEYDE: 1500, hoyde: 1500, MEDIUM: 'I', index: true, region: 'Newtontoppen (1713 m)', source: 'S100_Koter_l' },
       geometry: {
         type: 'LineString',
         coordinates: [
@@ -743,10 +743,10 @@ export const SVALBARD_CONTOURS_GEOJSON: GeoJsonFeatureCollection = {
         ],
       },
     },
-    // Austfonna ice dome contours (250m, 500m, 750m)
+    // Austfonna ice dome contours (Glacier ice contours: MEDIUM = 'I')
     {
       type: 'Feature',
-      properties: { hoyde: 250, index: true, region: 'Austfonna', source: 'S100_Hoydekurver_l' },
+      properties: { HOEYDE: 250, hoyde: 250, MEDIUM: 'I', index: true, region: 'Austfonna', source: 'S100_Koter_l' },
       geometry: {
         type: 'LineString',
         coordinates: [
@@ -763,7 +763,7 @@ export const SVALBARD_CONTOURS_GEOJSON: GeoJsonFeatureCollection = {
     },
     {
       type: 'Feature',
-      properties: { hoyde: 500, index: true, region: 'Austfonna Dome', source: 'S100_Hoydekurver_l' },
+      properties: { HOEYDE: 500, hoyde: 500, MEDIUM: 'I', index: true, region: 'Austfonna Dome', source: 'S100_Koter_l' },
       geometry: {
         type: 'LineString',
         coordinates: [
@@ -778,7 +778,7 @@ export const SVALBARD_CONTOURS_GEOJSON: GeoJsonFeatureCollection = {
     },
     {
       type: 'Feature',
-      properties: { hoyde: 750, index: false, region: 'Austfonna Summit', source: 'S100_Hoydekurver_l' },
+      properties: { HOEYDE: 650, hoyde: 650, MEDIUM: 'I', index: false, region: 'Austfonna Summit', source: 'S100_Koter_l' },
       geometry: {
         type: 'LineString',
         coordinates: [
@@ -793,7 +793,7 @@ export const SVALBARD_CONTOURS_GEOJSON: GeoJsonFeatureCollection = {
     // Oscar II Land / Kongsfjorden ridges
     {
       type: 'Feature',
-      properties: { hoyde: 500, index: true, region: 'Tre Kroner', source: 'S100_Hoydekurver_l' },
+      properties: { HOEYDE: 500, hoyde: 500, MEDIUM: ' ', index: true, region: 'Tre Kroner', source: 'S100_Koter_l' },
       geometry: {
         type: 'LineString',
         coordinates: [
@@ -808,7 +808,7 @@ export const SVALBARD_CONTOURS_GEOJSON: GeoJsonFeatureCollection = {
     // Hornsundtind (1431 m)
     {
       type: 'Feature',
-      properties: { hoyde: 500, index: true, region: 'Hornsundtind', source: 'S100_Hoydekurver_l' },
+      properties: { HOEYDE: 500, hoyde: 500, MEDIUM: ' ', index: true, region: 'Hornsundtind', source: 'S100_Koter_l' },
       geometry: {
         type: 'LineString',
         coordinates: [
@@ -822,7 +822,7 @@ export const SVALBARD_CONTOURS_GEOJSON: GeoJsonFeatureCollection = {
     },
     {
       type: 'Feature',
-      properties: { hoyde: 1000, index: true, region: 'Hornsundtind', source: 'S100_Hoydekurver_l' },
+      properties: { HOEYDE: 1000, hoyde: 1000, MEDIUM: ' ', index: true, region: 'Hornsundtind', source: 'S100_Koter_l' },
       geometry: {
         type: 'LineString',
         coordinates: [
@@ -1045,248 +1045,248 @@ export const SVALBARD_CABINS_GEOJSON: GeoJsonFeatureCollection = {
 export const SVALBARD_PLACES_GEOJSON: GeoJsonFeatureCollection = {
   type: 'FeatureCollection',
   features: [
-    // Prioritet 1: Major Islands & Capital
+    // Prioritet 1: Major Islands & Capital (etikett 111 = land charcoal #686868, 211 = water/glacier blue #007FBF)
     {
       type: 'Feature',
-      properties: { skrivemaate: 'SPITSBERGEN', prioritet: 1, navnetype: 'Øy', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'SPITSBERGEN', prioritet: 1, etikett: 111, navnetype: 'Øy', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [16.2, 78.82] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'NORDAUSTLANDET', prioritet: 1, navnetype: 'Øy', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'NORDAUSTLANDET', prioritet: 1, etikett: 111, navnetype: 'Øy', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [22.9, 79.88] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Longyearbyen', prioritet: 1, navnetype: 'Bosetting', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Longyearbyen', prioritet: 1, etikett: 121, navnetype: 'Bosetting', settlement: 'major', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [15.635, 78.223] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'EDGEØYA', prioritet: 1, navnetype: 'Øy', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'EDGEØYA', prioritet: 1, etikett: 111, navnetype: 'Øy', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [22.65, 77.72] },
     },
 
     // Prioritet 2: Settlements, Major Fjords, Secondary Islands, Largest Ice Caps
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Ny-Ålesund', prioritet: 2, navnetype: 'Bosetting', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Ny-Ålesund', prioritet: 2, etikett: 121, navnetype: 'Bosetting', settlement: 'minor', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [11.93, 78.925] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Barentsburg', prioritet: 2, navnetype: 'Bosetting', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Barentsburg', prioritet: 2, etikett: 121, navnetype: 'Bosetting', settlement: 'minor', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [14.21, 78.065] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Pyramiden', prioritet: 2, navnetype: 'Bosetting', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Pyramiden', prioritet: 2, etikett: 121, navnetype: 'Bosetting', settlement: 'minor', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [16.34, 78.656] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Sveagruva', prioritet: 2, navnetype: 'Bosetting', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Sveagruva', prioritet: 2, etikett: 121, navnetype: 'Bosetting', settlement: 'minor', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [16.72, 77.9] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Isfjorden', prioritet: 2, navnetype: 'Fjord', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Isfjorden', prioritet: 2, etikett: 211, navnetype: 'Fjord', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [14.78, 78.26] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Storfjorden', prioritet: 2, navnetype: 'Fjord', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Storfjorden', prioritet: 2, etikett: 211, navnetype: 'Fjord', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [19.85, 77.82] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Hinlopenstretet', prioritet: 2, navnetype: 'Sund', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Hinlopenstretet', prioritet: 2, etikett: 211, navnetype: 'Sund', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [19.1, 79.52] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Austfonna', prioritet: 2, navnetype: 'Isbre', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Austfonna', prioritet: 2, etikett: 211, navnetype: 'Isbre', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [24.25, 79.72] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Barentsøya', prioritet: 2, navnetype: 'Øy', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Barentsøya', prioritet: 2, etikett: 111, navnetype: 'Øy', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [21.25, 78.48] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Prins Karls Forland', prioritet: 2, navnetype: 'Øy', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Prins Karls Forland', prioritet: 2, etikett: 111, navnetype: 'Øy', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [11.15, 78.55] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Kvitøya', prioritet: 2, navnetype: 'Øy', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Kvitøya', prioritet: 2, etikett: 111, navnetype: 'Øy', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [32.35, 80.16] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Bjørnøya', prioritet: 2, navnetype: 'Øy', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Bjørnøya', prioritet: 2, etikett: 111, navnetype: 'Øy', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [19.04, 74.44] },
     },
 
     // Prioritet 3: Regions, Major Glaciers, Fjords, Highest Peaks
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Kongsfjorden', prioritet: 3, navnetype: 'Fjord', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Kongsfjorden', prioritet: 3, etikett: 221, navnetype: 'Fjord', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [12.05, 78.98] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Wijdefjorden', prioritet: 3, navnetype: 'Fjord', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Wijdefjorden', prioritet: 3, etikett: 221, navnetype: 'Fjord', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [15.72, 79.48] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Bellsund', prioritet: 3, navnetype: 'Fjord', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Bellsund', prioritet: 3, etikett: 221, navnetype: 'Fjord', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [14.32, 77.72] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Van Mijenfjorden', prioritet: 3, navnetype: 'Fjord', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Van Mijenfjorden', prioritet: 3, etikett: 221, navnetype: 'Fjord', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [15.55, 77.81] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Hornsund', prioritet: 3, navnetype: 'Fjord', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Hornsund', prioritet: 3, etikett: 221, navnetype: 'Fjord', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [15.88, 77.02] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Billefjorden', prioritet: 3, navnetype: 'Fjord', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Billefjorden', prioritet: 3, etikett: 221, navnetype: 'Fjord', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [16.52, 78.58] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Tempelfjorden', prioritet: 3, navnetype: 'Fjord', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Tempelfjorden', prioritet: 3, etikett: 221, navnetype: 'Fjord', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [16.85, 78.42] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Vestfonna', prioritet: 3, navnetype: 'Isbre', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Vestfonna', prioritet: 3, etikett: 221, navnetype: 'Isbre', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [20.15, 79.88] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Newtontoppen 1713 m', prioritet: 3, navnetype: 'Fjell', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Newtontoppen 1713 m', prioritet: 3, etikett: 121, navnetype: 'Fjell', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [17.48, 79.01] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Nordenskiöldbreen', prioritet: 3, navnetype: 'Isbre', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Nordenskiöldbreen', prioritet: 3, etikett: 221, navnetype: 'Isbre', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [17.05, 78.67] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Holtedahlfonna', prioritet: 3, navnetype: 'Isbre', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Holtedahlfonna', prioritet: 3, etikett: 221, navnetype: 'Isbre', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [13.45, 79.01] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Torellbreen', prioritet: 3, navnetype: 'Isbre', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Torellbreen', prioritet: 3, etikett: 221, navnetype: 'Isbre', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [15.62, 77.28] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Kong Karls Land', prioritet: 3, navnetype: 'Øygruppe', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Kong Karls Land', prioritet: 3, etikett: 111, navnetype: 'Øygruppe', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [27.85, 78.85] },
     },
 
     // Prioritet 4: Valleys, Capes, Local Fjords & Mountains
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Adventfjorden', prioritet: 4, navnetype: 'Fjord', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Adventfjorden', prioritet: 4, etikett: 231, navnetype: 'Fjord', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [15.56, 78.252] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Adventdalen', prioritet: 4, navnetype: 'Dal', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Adventdalen', prioritet: 4, etikett: 131, navnetype: 'Dal', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [16.08, 78.2] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Nordenskiöldfjellet 1053 m', prioritet: 4, navnetype: 'Fjell', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Nordenskiöldfjellet 1053 m', prioritet: 4, etikett: 131, navnetype: 'Fjell', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [15.56, 78.12] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Sassenfjorden', prioritet: 4, navnetype: 'Fjord', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Sassenfjorden', prioritet: 4, etikett: 231, navnetype: 'Fjord', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [16.45, 78.38] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Dicksonfjorden', prioritet: 4, navnetype: 'Fjord', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Dicksonfjorden', prioritet: 4, etikett: 231, navnetype: 'Fjord', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [15.32, 78.65] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Kronebreen', prioritet: 4, navnetype: 'Isbre', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Kronebreen', prioritet: 4, etikett: 231, navnetype: 'Isbre', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [12.78, 78.87] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Hornsundtind 1431 m', prioritet: 4, navnetype: 'Fjell', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Hornsundtind 1431 m', prioritet: 4, etikett: 131, navnetype: 'Fjell', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [16.28, 76.89] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Kapp Linné', prioritet: 4, navnetype: 'Nes', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Kapp Linné', prioritet: 4, etikett: 131, navnetype: 'Nes', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [13.62, 78.062] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Verlegenhuken', prioritet: 4, navnetype: 'Nes', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Verlegenhuken', prioritet: 4, etikett: 131, navnetype: 'Nes', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [16.25, 80.06] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Sørkapp', prioritet: 4, navnetype: 'Nes', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Sørkapp', prioritet: 4, etikett: 131, navnetype: 'Nes', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [16.58, 76.53] },
     },
 
     // Prioritet 5: Detailed Local Features, Lakes, Ridges & Bights
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Platåberget', prioritet: 5, navnetype: 'Fjell', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Platåberget', prioritet: 5, etikett: 131, navnetype: 'Fjell', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [15.48, 78.225] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Svalbard Globale Frøhvelv', prioritet: 5, navnetype: 'Anlegg', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Svalbard Globale Frøhvelv', prioritet: 5, etikett: 131, navnetype: 'Anlegg', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [15.491, 78.236] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Linnévatnet', prioritet: 5, navnetype: 'Innsjø', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Linnévatnet', prioritet: 5, etikett: 231, navnetype: 'Innsjø', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [13.81, 78.04] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Templet', prioritet: 5, navnetype: 'Fjell', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Templet', prioritet: 5, etikett: 131, navnetype: 'Fjell', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [16.74, 78.41] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Petuniabukta', prioritet: 5, navnetype: 'Bukt', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Petuniabukta', prioritet: 5, etikett: 231, navnetype: 'Bukt', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [16.58, 78.69] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Foxfonna', prioritet: 5, navnetype: 'Isbre', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Foxfonna', prioritet: 5, etikett: 231, navnetype: 'Isbre', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [16.02, 78.13] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Grønfjorden', prioritet: 5, navnetype: 'Fjord', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Grønfjorden', prioritet: 5, etikett: 231, navnetype: 'Fjord', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [14.23, 78.04] },
     },
     {
       type: 'Feature',
-      properties: { skrivemaate: 'Kapp Thordsen', prioritet: 5, navnetype: 'Nes', source: 'S0_Stedsnavn' },
+      properties: { skrivemaate: 'Kapp Thordsen', prioritet: 5, etikett: 131, navnetype: 'Nes', source: 'S0_Stedsnavn' },
       geometry: { type: 'Point', coordinates: [15.48, 78.46] },
     },
   ],

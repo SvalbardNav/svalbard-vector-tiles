@@ -124,6 +124,40 @@ export function StyleConfiguratorView({
                   );
                 })}
               </div>
+
+              {/* Official TopoSvalbard Swatch Reference */}
+              {styleConfig.theme === 'arctic-daylight' && (
+                <div className="pt-3 border-t border-slate-100 space-y-2">
+                  <div className="text-[11px] font-semibold text-slate-700">
+                    Official TopoSvalbard Spec (NP_Basiskart_Svalbard_WMS)
+                  </div>
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px] font-mono text-slate-600">
+                    {[
+                      { hex: '#C0E8FC', label: 'Ocean' },
+                      { hex: '#E8DFC8', label: 'Land' },
+                      { hex: '#F0FFFF', label: 'Glacier' },
+                      { hex: '#64C8FF', label: 'Coastline' },
+                      { hex: '#D4EFFC', label: 'Lakes' },
+                      { hex: '#66C9FF', label: 'Rivers' },
+                      { hex: '#A37652', label: 'Land Contour' },
+                      { hex: '#67B7E6', label: 'Ice Contour' },
+                      { hex: '#D2D2D2', label: 'Moraines' },
+                      { hex: '#FFC8C8', label: 'Built-Up' },
+                      { hex: '#9C9C9C', label: 'Cabin Square' },
+                      { hex: '#007FBF', label: 'Water/Ice Text' },
+                    ].map((s) => (
+                      <div key={s.label} className="flex items-center gap-1.5 min-w-0">
+                        <span
+                          className="w-3 h-3 rounded-xs border border-slate-300 shrink-0"
+                          style={{ backgroundColor: s.hex }}
+                        />
+                        <span className="truncate text-slate-700">{s.label}</span>
+                        <span className="ml-auto text-[10px] text-slate-400">{s.hex}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Course-Up Alignment Settings */}
