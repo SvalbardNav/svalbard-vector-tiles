@@ -47,9 +47,10 @@ interface ProjectedLabel {
 let pmtilesProtocolRegistered = false;
 
 /**
- * Draws crisp 2x retina TopoSvalbard map symbols onto offscreen canvases and
- * registers them into the active MapLibre instance (`toposvalbard-cabin`,
- * `toposvalbard-settlement-major`, `toposvalbard-settlement-minor`).
+ * Draws crisp 2x retina TopoSvalbard map symbols & seamless stipple fill patterns
+ * onto offscreen canvases and registers them into MapLibre (`toposvalbard-cabin`,
+ * `toposvalbard-settlement-major`, `toposvalbard-settlement-minor`,
+ * `toposvalbard-moraine-pattern`, `toposvalbard-riverplain-pattern`).
  */
 function registerTopoSvalbardSymbols(map: maplibregl.Map, cabinFill: string, cabinStroke: string) {
   const register = (id: string, size: number, draw: (ctx: CanvasRenderingContext2D, s: number) => void) => {
@@ -66,14 +67,14 @@ function registerTopoSvalbardSymbols(map: maplibregl.Map, cabinFill: string, cab
     map.addImage(id, imgData, { pixelRatio: 2 });
   };
 
-  // Official TopoSvalbard S100_TekniskSituasjon_p crisp square building/cabin marker
+  // Official TopoSvalbard S100_TekniskSituasjon_p crisp dark square building/cabin marker
   register('toposvalbard-cabin', 16, (ctx) => {
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(2, 2, 12, 12);
-    ctx.fillStyle = cabinStroke;
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
     ctx.fillRect(3, 3, 10, 10);
+    ctx.fillStyle = cabinStroke;
+    ctx.fillRect(4, 4, 8, 8);
     ctx.fillStyle = cabinFill;
-    ctx.fillRect(4.5, 4.5, 7, 7);
+    ctx.fillRect(5, 5, 6, 6);
   });
 
   // Official TopoSvalbard major settlement marker (Longyearbyen — ringed circle)
@@ -83,7 +84,7 @@ function registerTopoSvalbardSymbols(map: maplibregl.Map, cabinFill: string, cab
     ctx.fillStyle = '#FFFFFF';
     ctx.fill();
     ctx.lineWidth = 2;
-    ctx.strokeStyle = '#525252';
+    ctx.strokeStyle = '#3C3C3C';
     ctx.stroke();
 
     ctx.beginPath();
@@ -99,13 +100,40 @@ function registerTopoSvalbardSymbols(map: maplibregl.Map, cabinFill: string, cab
     ctx.fillStyle = '#FFFFFF';
     ctx.fill();
     ctx.lineWidth = 1.6;
-    ctx.strokeStyle = '#525252';
+    ctx.strokeStyle = '#3C3C3C';
     ctx.stroke();
 
     ctx.beginPath();
     ctx.arc(8, 8, 2.2, 0, Math.PI * 2);
-    ctx.fillStyle = '#525252';
+    ctx.fillStyle = '#3C3C3C';
     ctx.fill();
+  });
+
+  // Seamless 32x32 @2x (16x16 logical) brown stipple pattern for TopoSvalbard moraines
+  register('toposvalbard-moraine-pattern', 32, (ctx) => {
+    ctx.fillStyle = 'rgba(224, 211, 188, 0.88)';
+    ctx.fillRect(0, 0, 32, 32);
+    ctx.fillStyle = 'rgba(120, 98, 74, 0.94)';
+    const dots = [
+      [4, 4], [14, 2], [24, 6], [8, 12], [20, 12], [28, 16],
+      [2, 20], [14, 22], [24, 26], [8, 28], [30, 4], [18, 30],
+    ];
+    for (const [x, y] of dots) {
+      ctx.fillRect(x, y, 2, 2);
+    }
+  });
+
+  // Seamless 32x32 @2x (16x16 logical) light-blue stipple pattern for braided river plains
+  register('toposvalbard-riverplain-pattern', 32, (ctx) => {
+    ctx.fillStyle = 'rgba(220, 238, 248, 0.92)';
+    ctx.fillRect(0, 0, 32, 32);
+    ctx.fillStyle = 'rgba(88, 185, 245, 0.9)';
+    const dots = [
+      [4, 6], [16, 4], [26, 8], [10, 16], [22, 18], [4, 26], [18, 28], [28, 24],
+    ];
+    for (const [x, y] of dots) {
+      ctx.fillRect(x, y, 2, 2);
+    }
   });
 }
 
@@ -297,6 +325,11 @@ export function SvalbardMapExplorer({
       updateProjectedLabels(map);
     });
 
+    map.on('styleimagemissing', () => {
+      const pal = THEME_PALETTES[styleConfig.theme];
+      registerTopoSvalbardSymbols(map, pal.cabinFill, pal.cabinStroke);
+    });
+
     map.on('error', (ev: maplibregl.ErrorEvent) => {
       if (customPmtilesUrl && ev.error?.message) {
         setMapError(`Unable to load PMTiles archive: ${ev.error.message}`);
@@ -319,11 +352,18 @@ export function SvalbardMapExplorer({
 
     const clickableLayers = [
       'svalbard-cabins-points',
+      'svalbard-spot-heights-label',
+      'svalbard-spot-heights-dot',
       'svalbard-places-dots',
       'svalbard-places-major',
       'svalbard-places-secondary',
+      'svalbard-place-lines',
+      'svalbard-roads-line',
+      'svalbard-rivers-line',
       'svalbard-lakes-fill',
       'svalbard-glaciers-fill',
+      'svalbard-moraines-fill',
+      'svalbard-builtup-fill',
       'svalbard-contours-line',
       'svalbard-land-fill',
     ];
@@ -344,26 +384,50 @@ export function SvalbardMapExplorer({
       let title = String(props.skrivemaate || props.name || 'Svalbard Feature');
       let subtitle = 'NP_S100_Kartdata';
 
-      if (layerId.includes('places')) {
+      if (layerId.includes('place-lines')) {
+        layerKey = 'places';
+        title = String(props.skrivemaate || 'Stedsnavn');
+        subtitle = `NP_S0_Stedsnavn Line · ${props.terrengform || 'River / Glacier / Valley'}`;
+      } else if (layerId.includes('places')) {
         layerKey = 'places';
         title = String(props.skrivemaate || 'Stedsnavn');
         subtitle = `NP_S0_Stedsnavn · Prioritet ${props.prioritet ?? '—'}`;
+      } else if (layerId.includes('spot-heights')) {
+        layerKey = 'contours';
+        title = `${props.HOEYDE ?? props.hoyde ?? '—'} m Peak`;
+        subtitle = 'NP_S100_SHP · Spot Elevation (S100_Høydepunkt_p)';
       } else if (layerId.includes('cabins')) {
         layerKey = 'cabins';
-        subtitle = `NP_S100_Kartdata · ${props.type || 'Cabin / Station'}`;
+        subtitle = `NP_S100_SHP · ${props.OBJTYPE || props.type || 'Cabin / Building'}`;
+      } else if (layerId.includes('roads')) {
+        layerKey = 'cabins';
+        title = String(props.OBJTYPE || 'Road / Track');
+        subtitle = 'NP_S100_SHP · Technical Line (S100_TekniskSituasjon_l)';
+      } else if (layerId.includes('rivers')) {
+        layerKey = 'lakes';
+        title = 'River / Stream';
+        subtitle = 'NP_S100_SHP · Hydrography (S100_Vann_l)';
       } else if (layerId.includes('glaciers')) {
         layerKey = 'glaciers';
-        subtitle = 'NP_S100_Kartdata · Glacier (S100_Isbreer_f)';
+        subtitle = 'NP_S100_SHP · Glacier (S100_Isbreer_f)';
+      } else if (layerId.includes('moraines')) {
+        layerKey = 'glaciers';
+        title = 'Glacial Moraine';
+        subtitle = 'NP_S100_SHP · Moraine (S100_Morener_f)';
+      } else if (layerId.includes('builtup')) {
+        layerKey = 'land';
+        title = String(props.KAT || 'Built-Up Area');
+        subtitle = 'NP_S100_SHP · Settlement Area (S100_TekniskSituasjon_f)';
       } else if (layerId.includes('lakes')) {
         layerKey = 'lakes';
-        subtitle = 'NP_S100_Kartdata · Freshwater Lake (S100_Vann_f)';
+        subtitle = 'NP_S100_SHP · Freshwater Lake (S100_Vann_f)';
       } else if (layerId.includes('contours')) {
         layerKey = 'contours';
-        title = `${props.hoyde ?? '—'} m Contour`;
-        subtitle = 'NP_S100_Kartdata · Elevation Line (S100_Hoydekurver_l)';
+        title = `${props.HOEYDE ?? props.hoyde ?? '—'} m Contour`;
+        subtitle = 'NP_S100_SHP · Elevation Line (S100_Koter_l)';
       } else {
         layerKey = 'land';
-        subtitle = 'NP_S100_Kartdata · Land Polygon (S100_Land_f)';
+        subtitle = 'NP_S100_SHP · Land Polygon (S100_Land_f)';
       }
 
       setSelectedFeature({
@@ -406,6 +470,19 @@ export function SvalbardMapExplorer({
     map.once('styledata', onStyleReady);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapStyle]);
+
+  // Auto-fly to Longyearbyen detail view when loading a live PMTiles archive
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !customPmtilesUrl) return;
+    map.flyTo({
+      center: [15.635, 78.21],
+      zoom: 11,
+      bearing: 0,
+      pitch: 0,
+      duration: 900,
+    });
+  }, [customPmtilesUrl]);
 
   // Update fallback projected labels when visibility / priority / bearing changes
   useEffect(() => {

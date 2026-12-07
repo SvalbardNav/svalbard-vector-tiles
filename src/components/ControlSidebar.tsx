@@ -18,7 +18,7 @@ import type {
   RepoConfig,
   StyleConfig,
 } from '../types/svalbard';
-import { THEME_PALETTES } from '../utils/mapStyleBuilder';
+import { getPmtilesReleaseUrl, THEME_PALETTES } from '../utils/mapStyleBuilder';
 
 interface ControlSidebarProps {
   repoConfig: RepoConfig;
@@ -408,16 +408,26 @@ export function ControlSidebar({
           </div>
         </section>
 
-        {/* Section 4: Test Live PMTiles URL */}
+        {/* Section 4: Test Live PMTiles URL with TopoSvalbard Style */}
         <section className="p-4 space-y-2.5">
-          <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
-            <Link2 className="w-3.5 h-3.5 text-blue-700" />
-            <span>Preview Published PMTiles</span>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+              <Link2 className="w-3.5 h-3.5 text-blue-700" />
+              <span>Preview Live PMTiles Styled</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPmtilesDraft(getPmtilesReleaseUrl(repoConfig))}
+              className="text-[11px] font-medium text-blue-700 hover:text-blue-900 cursor-pointer"
+            >
+              Fill Release URL
+            </button>
           </div>
           <p className="text-[11px] text-slate-500 leading-relaxed">
-            Once your GitHub Action publishes{' '}
-            <code className="font-mono text-slate-700">svalbard.pmtiles</code>, paste the Release
-            URL below to inspect your live vector archive.
+            Raw <code className="font-mono text-slate-700">.pmtiles</code> archives do not store
+            colors (so <code className="font-mono text-slate-700">pmtiles.io</code> assigns random
+            debug colors). Paste your Release URL below to render your real tiles with the official
+            TopoSvalbard style right here.
           </p>
           <input
             type="url"
@@ -430,10 +440,10 @@ export function ControlSidebar({
             <button
               type="button"
               onClick={() => onApplyCustomPmtilesUrl(pmtilesDraft.trim() || null)}
-              className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors cursor-pointer"
+              className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-md transition-colors cursor-pointer"
             >
               <Compass className="w-3.5 h-3.5" />
-              <span>Load PMTiles</span>
+              <span>Render with TopoSvalbard Style</span>
             </button>
             {customPmtilesUrl && (
               <button
@@ -444,7 +454,7 @@ export function ControlSidebar({
                 }}
                 className="px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 border border-slate-300 rounded-md cursor-pointer"
               >
-                Use Built-In
+                Reset
               </button>
             )}
           </div>

@@ -129,22 +129,22 @@ export function StyleConfiguratorView({
               {styleConfig.theme === 'arctic-daylight' && (
                 <div className="pt-3 border-t border-slate-100 space-y-2">
                   <div className="text-[11px] font-semibold text-slate-700">
-                    Official TopoSvalbard Spec (NP_Basiskart_Svalbard_WMS)
+                    Official TopoSvalbard Palette (toposvalbard.npolar.no)
                   </div>
                   <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px] font-mono text-slate-600">
                     {[
-                      { hex: '#C0E8FC', label: 'Ocean' },
-                      { hex: '#E8DFC8', label: 'Land' },
-                      { hex: '#F0FFFF', label: 'Glacier' },
-                      { hex: '#64C8FF', label: 'Coastline' },
-                      { hex: '#D4EFFC', label: 'Lakes' },
-                      { hex: '#66C9FF', label: 'Rivers' },
-                      { hex: '#A37652', label: 'Land Contour' },
-                      { hex: '#67B7E6', label: 'Ice Contour' },
-                      { hex: '#D2D2D2', label: 'Moraines' },
-                      { hex: '#FFC8C8', label: 'Built-Up' },
-                      { hex: '#9C9C9C', label: 'Cabin Square' },
-                      { hex: '#007FBF', label: 'Water/Ice Text' },
+                      { hex: '#BFE5FB', label: 'Ocean' },
+                      { hex: '#E6D8BE', label: 'Land' },
+                      { hex: '#F2FAFF', label: 'Glaciers' },
+                      { hex: '#5BBBF5', label: 'Coast / Lakes' },
+                      { hex: '#58B9F5', label: 'Rivers' },
+                      { hex: '#7D6750', label: 'Moraine Stipple' },
+                      { hex: '#8F6B49', label: 'Land Contour' },
+                      { hex: '#3DA0DE', label: 'Ice Contour' },
+                      { hex: '#F4CBCB', label: 'Built-Up' },
+                      { hex: '#E63B32', label: 'Roads' },
+                      { hex: '#2E2E2E', label: 'Cabin / Peak' },
+                      { hex: '#1B82C9', label: 'River / Ice Text' },
                     ].map((s) => (
                       <div key={s.label} className="flex items-center gap-1.5 min-w-0">
                         <span
