@@ -662,17 +662,3 @@ jobs:
               --notes "Built automatically from Norsk Polarinstitutt NP_S100_SHP and NP_S0_Stedsnavn_FileGDB (EPSG:25833 -> EPSG:4326) with official TopoSvalbard colors, stippled moraines/river plains, red roads, peak spot heights, all mountain/river/glacier/valley names, sprites, and Course-Up ready style.json." \
               --latest
           fi
-          - name: Build Terrain-RGB Hillshade PMTiles
-        run: |
-          pip install rio-rgbify pmtiles
-          # Download NP 20m DEM (GeoTIFF)
-          curl -L "https://data.npolar.no/dataset/dce53a47-c726-4845-85c3-a65b46fe2fea/resource/10077b38-7b5e-4e9c-96f0-7331b538a02e/download/np_s0_dtm20.zip" -o data/dtm20.zip
-          unzip -o data/dtm20.zip -d data/dtm20
-          DEM_TIF=$(find data/dtm20 -iname "*.tif" | head -n 1)
-
-          # Reproject DEM to Web Mercator (EPSG:3857)
-          gdalwarp -t_srs EPSG:3857 -r bilinear "$DEM_TIF" data/dem_3857.tif
-
-          # Encode elevation as Terrain-RGB MBTiles and convert to PMTiles
-          rio rgbify -b -10000 -i 0.1 data/dem_3857.tif data/hillshade.mbtiles --min-z 5 --max-z 12
-          pmtiles convert data/hillshade.mbtiles svalbard_hillshade.pmtiles
