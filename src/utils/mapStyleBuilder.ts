@@ -302,8 +302,8 @@ export function buildProductionStyleJson(repo: RepoConfig, styleConfig: StyleCon
       paint: {
         'fill-color': [
           'match',
-          ['coalesce', ['get', 'KAT'], ['get', 'kat'], ''],
-          'Rullebane',
+          ['coalesce', ['get', 'OBJTYPE'], ['get', 'objtype'], ['get', 'KAT'], ['get', 'kat'], ''],
+          ['Rullebane', 'KaiBrygge'],
           p.runwayFill,
           p.builtupFill,
         ],
@@ -448,7 +448,7 @@ export function buildProductionStyleJson(repo: RepoConfig, styleConfig: StyleCon
         'line-width': ['interpolate', ['linear'], ['zoom'], 4, 0.75, 11, 1.25],
       },
     },
-    // TopoSvalbard red roads + dark dashed tracks/powerlines (S100_TekniskSituasjon_l)
+    // TopoSvalbard red roads + dark gray tracks/powerlines/cableways (S100_TekniskSituasjon_l)
     {
       id: 'svalbard-roads-line',
       type: 'line',
@@ -459,7 +459,17 @@ export function buildProductionStyleJson(repo: RepoConfig, styleConfig: StyleCon
         'line-color': [
           'match',
           ['coalesce', ['get', 'OBJTYPE'], ['get', 'objtype'], ''],
-          ['Sti', 'Scooterløype', 'Kraftledning', 'Taubane'],
+          [
+            'Sti',
+            'Scooterløype',
+            'NP_VegrestKjørespor',
+            'Kraftledning',
+            'LuftledningHSP',
+            'Taubane',
+            'Gondolbane',
+            'Rørgate',
+            'KaiBryggeKant',
+          ],
           p.trailLine,
           p.roadLine,
         ],
@@ -505,16 +515,59 @@ export function buildProductionStyleJson(repo: RepoConfig, styleConfig: StyleCon
         'text-halo-width': 1.2,
       },
     },
+    // Official TopoSvalbard non-building technical markers (ruins, tanks, beacons, helipads, mines/masts)
+    {
+      id: 'svalbard-tech-symbols',
+      type: 'symbol',
+      source: 'svalbard',
+      'source-layer': 'cabins',
+      minzoom: 9,
+      filter: [
+        'match',
+        ['coalesce', ['get', 'ARC'], ['get', 'arc'], 'Bygning'],
+        ['Bygning', 'SambandHytte', 'Skole', 'Flyterminal', 'Kirke', 'Sykehus', ''],
+        false,
+        true,
+      ],
+      layout: {
+        'icon-image': [
+          'match',
+          ['coalesce', ['get', 'ARC'], ['get', 'arc'], ''],
+          'Ruin',
+          'toposvalbard-ruin',
+          'Tank',
+          'toposvalbard-tank',
+          ['Navigasjonslys', 'Båke', 'LanterneNedlagt'],
+          'toposvalbard-beacon',
+          'Helikopterlandingsplass',
+          'toposvalbard-helipad',
+          'toposvalbard-tech-x',
+        ],
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 9, 0.55, 13, 0.9],
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+        'icon-rotation-alignment': rotationAlign,
+      },
+    },
+    // Official TopoSvalbard solid dark square buildings & cabins (all 841 S100_TekniskSituasjon_p buildings)
     {
       id: 'svalbard-cabins-symbol',
       type: 'symbol',
       source: 'svalbard',
       'source-layer': 'cabins',
-      minzoom: 8,
+      minzoom: 7,
+      filter: [
+        'match',
+        ['coalesce', ['get', 'ARC'], ['get', 'arc'], 'Bygning'],
+        ['Bygning', 'SambandHytte', 'Skole', 'Flyterminal', 'Kirke', 'Sykehus', ''],
+        true,
+        false,
+      ],
       layout: {
         'icon-image': 'toposvalbard-cabin',
-        'icon-size': ['interpolate', ['linear'], ['zoom'], 8, 0.6, 12, 0.95],
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 7, 0.52, 10, 0.78, 13, 1.05],
         'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
         'icon-rotation-alignment': rotationAlign,
       },
     },
@@ -812,8 +865,8 @@ export function buildInteractivePreviewStyle(
         paint: {
           'fill-color': [
             'match',
-            ['coalesce', ['get', 'KAT'], ['get', 'kat'], ''],
-            'Rullebane',
+            ['coalesce', ['get', 'OBJTYPE'], ['get', 'objtype'], ['get', 'KAT'], ['get', 'kat'], ''],
+            ['Rullebane', 'KaiBrygge'],
             p.runwayFill,
             p.builtupFill,
           ],
@@ -914,7 +967,17 @@ export function buildInteractivePreviewStyle(
           'line-color': [
             'match',
             ['coalesce', ['get', 'OBJTYPE'], ['get', 'objtype'], ''],
-            ['Sti', 'Scooterløype', 'Kraftledning', 'Taubane'],
+            [
+              'Sti',
+              'Scooterløype',
+              'NP_VegrestKjørespor',
+              'Kraftledning',
+              'LuftledningHSP',
+              'Taubane',
+              'Gondolbane',
+              'Rørgate',
+              'KaiBryggeKant',
+            ],
             p.trailLine,
             p.roadLine,
           ],
@@ -949,15 +1012,65 @@ export function buildInteractivePreviewStyle(
         'line-opacity': isPmtiles ? 0.5 : 0.85,
       },
     },
+    ...(isPmtiles
+      ? [
+          {
+            id: 'svalbard-tech-symbols',
+            type: 'symbol' as const,
+            ...src('cabins'),
+            minzoom: 9,
+            filter: [
+              'match',
+              ['coalesce', ['get', 'ARC'], ['get', 'arc'], 'Bygning'],
+              ['Bygning', 'SambandHytte', 'Skole', 'Flyterminal', 'Kirke', 'Sykehus', ''],
+              false,
+              true,
+            ] as FilterSpecification,
+            layout: {
+              visibility: vis(visibility.cabins),
+              'icon-image': [
+                'match',
+                ['coalesce', ['get', 'ARC'], ['get', 'arc'], ''],
+                'Ruin',
+                'toposvalbard-ruin',
+                'Tank',
+                'toposvalbard-tank',
+                ['Navigasjonslys', 'Båke', 'LanterneNedlagt'],
+                'toposvalbard-beacon',
+                'Helikopterlandingsplass',
+                'toposvalbard-helipad',
+                'toposvalbard-tech-x',
+              ] as ExpressionSpecification,
+              'icon-size': ['interpolate', ['linear'], ['zoom'], 9, 0.55, 13, 0.9] as ExpressionSpecification,
+              'icon-allow-overlap': true,
+              'icon-ignore-placement': true,
+              'icon-rotation-alignment': rotationAlign,
+            },
+          },
+        ]
+      : []),
     {
       id: 'svalbard-cabins-points',
       type: 'symbol',
       ...src('cabins'),
+      minzoom: isPmtiles ? 7 : 4,
+      ...(isPmtiles
+        ? {
+            filter: [
+              'match',
+              ['coalesce', ['get', 'ARC'], ['get', 'arc'], 'Bygning'],
+              ['Bygning', 'SambandHytte', 'Skole', 'Flyterminal', 'Kirke', 'Sykehus', ''],
+              true,
+              false,
+            ] as FilterSpecification,
+          }
+        : {}),
       layout: {
         visibility: vis(visibility.cabins),
         'icon-image': 'toposvalbard-cabin',
-        'icon-size': ['interpolate', ['linear'], ['zoom'], 5, 0.7, 11, 1.0],
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 5, 0.55, 10, 0.8, 13, 1.05],
         'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
         'icon-rotation-alignment': rotationAlign,
       },
     },

@@ -70,14 +70,101 @@ function registerTopoSvalbardSymbols(map: maplibregl.Map, cabinFill: string, cab
     map.addImage(id, imgData, { pixelRatio: 2 });
   };
 
-  // Official TopoSvalbard S100_TekniskSituasjon_p crisp dark square building/cabin marker
-  register('toposvalbard-cabin', 16, (ctx) => {
-    ctx.fillStyle = 'rgba(255,255,255,0.92)';
-    ctx.fillRect(3, 3, 10, 10);
+  // Official TopoSvalbard S100_TekniskSituasjon_p crisp dark square building/cabin marker (20x20 @2x = 10x10 logical)
+  register('toposvalbard-cabin', 32, (ctx) => {
+    ctx.fillStyle = 'rgba(255,255,255,0.94)';
+    ctx.fillRect(4, 4, 24, 24);
     ctx.fillStyle = cabinStroke;
-    ctx.fillRect(4, 4, 8, 8);
+    ctx.fillRect(6, 6, 20, 20);
     ctx.fillStyle = cabinFill;
-    ctx.fillRect(5, 5, 6, 6);
+    ctx.fillRect(7, 7, 18, 18);
+  });
+
+  // Official TopoSvalbard ARC=Ruin gray square with dark outline
+  register('toposvalbard-ruin', 32, (ctx) => {
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.fillRect(4, 4, 24, 24);
+    ctx.fillStyle = '#4E4E4E';
+    ctx.fillRect(6, 6, 20, 20);
+    ctx.fillStyle = '#A4A4A4';
+    ctx.fillRect(8, 8, 16, 16);
+  });
+
+  // Official TopoSvalbard ARC=Tank dark circle
+  register('toposvalbard-tank', 32, (ctx) => {
+    ctx.beginPath();
+    ctx.arc(16, 16, 10, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(16, 16, 8, 0, Math.PI * 2);
+    ctx.fillStyle = '#343434';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(16, 16, 4.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#787878';
+    ctx.fill();
+  });
+
+  // Official TopoSvalbard technical/mine/mast x cross
+  register('toposvalbard-tech-x', 32, (ctx) => {
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(8, 8);
+    ctx.lineTo(24, 24);
+    ctx.moveTo(24, 8);
+    ctx.lineTo(8, 24);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#545454';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(8, 8);
+    ctx.lineTo(24, 24);
+    ctx.moveTo(24, 8);
+    ctx.lineTo(8, 24);
+    ctx.stroke();
+  });
+
+  // Official TopoSvalbard coastal navigation beacon (ARC=Navigasjonslys/Båke)
+  register('toposvalbard-beacon', 32, (ctx) => {
+    ctx.beginPath();
+    ctx.moveTo(16, 4);
+    ctx.lineTo(28, 16);
+    ctx.lineTo(16, 28);
+    ctx.lineTo(4, 16);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(255,255,255,0.94)';
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(16, 6);
+    ctx.lineTo(26, 16);
+    ctx.lineTo(16, 26);
+    ctx.lineTo(6, 16);
+    ctx.closePath();
+    ctx.fillStyle = '#262626';
+    ctx.fill();
+
+    ctx.fillStyle = '#E63B32';
+    ctx.fillRect(14, 14, 4, 4);
+  });
+
+  // Official TopoSvalbard helipad (ARC=Helikopterlandingsplass)
+  register('toposvalbard-helipad', 32, (ctx) => {
+    ctx.beginPath();
+    ctx.arc(16, 16, 12, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = '#2E2E2E';
+    ctx.stroke();
+    ctx.fillStyle = '#2E2E2E';
+    ctx.fillRect(11, 10, 2.5, 12);
+    ctx.fillRect(18.5, 10, 2.5, 12);
+    ctx.fillRect(11, 15, 10, 2.2);
   });
 
   // Official TopoSvalbard major settlement marker (Longyearbyen — ringed circle)
@@ -365,6 +452,7 @@ export function SvalbardMapExplorer({
 
     const clickableLayers = [
       'svalbard-cabins-points',
+      'svalbard-tech-symbols',
       'svalbard-spot-heights-label',
       'svalbard-spot-heights-dot',
       'svalbard-places-dots',
@@ -394,7 +482,7 @@ export function SvalbardMapExplorer({
       const layerId = top.layer.id;
 
       let layerKey: MapLayerKey = 'land';
-      let title = String(props.skrivemaate || props.name || 'Svalbard Feature');
+      let title = String(props.skrivemaate || props.name || props.ARC || 'Svalbard Feature');
       let subtitle = 'NP_S100_Kartdata';
 
       if (layerId.includes('place-lines')) {
@@ -409,9 +497,10 @@ export function SvalbardMapExplorer({
         layerKey = 'contours';
         title = `${props.HOEYDE ?? props.hoyde ?? '—'} m Peak`;
         subtitle = 'NP_S100_SHP · Spot Elevation (S100_Høydepunkt_p)';
-      } else if (layerId.includes('cabins')) {
+      } else if (layerId.includes('cabins') || layerId.includes('tech-symbols')) {
         layerKey = 'cabins';
-        subtitle = `NP_S100_SHP · ${props.OBJTYPE || props.type || 'Cabin / Building'}`;
+        title = String(props.name || props.ARC || props.OBJTYPE || 'Building / Cabin');
+        subtitle = `NP_S100_SHP · ${props.ARC || props.OBJTYPE || props.type || 'S100_TekniskSituasjon_p'}`;
       } else if (layerId.includes('roads')) {
         layerKey = 'cabins';
         title = String(props.OBJTYPE || 'Road / Track');

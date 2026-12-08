@@ -369,7 +369,7 @@ TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 BASE_LAYERS=()
-for layer in land glaciers lakes rivers river_plains moraines builtup roads cabins spot_heights; do
+for layer in land glaciers lakes rivers river_plains moraines builtup roads; do
   if [[ -s "\${GEOJSON_DIR}/\${layer}.geojsonseq" ]]; then
     BASE_LAYERS+=(-L "\${layer}:\${GEOJSON_DIR}/\${layer}.geojsonseq")
   fi
@@ -389,6 +389,36 @@ if [[ \${#BASE_LAYERS[@]} -gt 0 ]]; then
     --simplification=4 \\
     "\${BASE_LAYERS[@]}"
   PARTS+=("\${TMP_DIR}/base.pmtiles")
+fi
+
+# Preserve 100% of all 1,315 S100_TekniskSituasjon_p buildings, cabins, ruins & markers
+if [[ -s "\${GEOJSON_DIR}/cabins.geojsonseq" ]]; then
+  tippecanoe \\
+    -o "\${TMP_DIR}/cabins.pmtiles" \\
+    --force \\
+    --read-parallel \\
+    --minimum-zoom="$MIN_ZOOM" \\
+    --maximum-zoom="$MAX_ZOOM" \\
+    --drop-rate=1 \\
+    --no-feature-limit \\
+    --no-tile-size-limit \\
+    -L "cabins:\${GEOJSON_DIR}/cabins.geojsonseq"
+  PARTS+=("\${TMP_DIR}/cabins.pmtiles")
+fi
+
+# Preserve all peak spot elevations without point dropping from zoom 9+
+if [[ -s "\${GEOJSON_DIR}/spot_heights.geojsonseq" ]]; then
+  tippecanoe \\
+    -o "\${TMP_DIR}/spot_heights.pmtiles" \\
+    --force \\
+    --read-parallel \\
+    --minimum-zoom=9 \\
+    --maximum-zoom="$MAX_ZOOM" \\
+    --drop-rate=1 \\
+    --no-feature-limit \\
+    --no-tile-size-limit \\
+    -L "spot_heights:\${GEOJSON_DIR}/spot_heights.geojsonseq"
+  PARTS+=("\${TMP_DIR}/spot_heights.pmtiles")
 fi
 
 if [[ -s "\${GEOJSON_DIR}/contours.geojsonseq" ]]; then
@@ -500,7 +530,7 @@ def write_png(path: str, width: int, height: int, pixels) -> None:
 
 def build_sprite(out_dir: str, scale: int) -> None:
     s = scale
-    w, h = 96 * s, 24 * s
+    w, h = 188 * s, 24 * s
     px = [[(0, 0, 0, 0) for _ in range(w)] for _ in range(h)]
 
     def rect(x0: int, y0: int, rw: int, rh: int, rgba) -> None:
@@ -515,18 +545,17 @@ def build_sprite(out_dir: str, scale: int) -> None:
                 if (x - cx) ** 2 + (y - cy) ** 2 <= r2:
                     px[y][x] = rgba
 
-    # 1. toposvalbard-cabin (16x16 at 1x)
-    rect(3 * s, 5 * s, 10 * s, 10 * s, (255, 255, 255, 235))
-    rect(4 * s, 6 * s, 8 * s, 8 * s, (26, 26, 26, 255))
-    rect(5 * s, 7 * s, 6 * s, 6 * s, (46, 46, 46, 255))
+    # 1. toposvalbard-cabin (16x16 @ x=0,y=2): crisp solid dark square (10x10 core) with 1px white halo
+    rect(2 * s, 4 * s, 12 * s, 12 * s, (255, 255, 255, 240))
+    rect(3 * s, 5 * s, 10 * s, 10 * s, (34, 34, 34, 255))
 
-    # 2. toposvalbard-settlement-major (20x20 at 1x)
+    # 2. toposvalbard-settlement-major (20x20 @ x=18,y=0)
     circle(28 * s, 10 * s, 7 * s, (255, 255, 255, 255))
     circle(28 * s, 10 * s, 6 * s, (60, 60, 60, 255))
     circle(28 * s, 10 * s, 4.5 * s, (255, 255, 255, 255))
     circle(28 * s, 10 * s, 3 * s, (200, 50, 50, 255))
 
-    # 3. toposvalbard-settlement-minor (16x16 at 1x)
+    # 3. toposvalbard-settlement-minor (16x16 @ x=40,y=2)
     circle(48 * s, 10 * s, 5 * s, (255, 255, 255, 255))
     circle(48 * s, 10 * s, 4 * s, (60, 60, 60, 255))
     circle(48 * s, 10 * s, 2.5 * s, (255, 255, 255, 255))
@@ -549,6 +578,38 @@ def build_sprite(out_dir: str, scale: int) -> None:
     for dx, dy in river_dots:
         rect(rx + dx * s, ry + dy * s, max(1, s), max(1, s), (88, 185, 245, 230))
 
+    # 6. toposvalbard-ruin (16x16 @ x=98,y=2): gray square with dark outline (ARC=Ruin)
+    rect(100 * s, 4 * s, 12 * s, 12 * s, (255, 255, 255, 230))
+    rect(101 * s, 5 * s, 10 * s, 10 * s, (78, 78, 78, 255))
+    rect(102 * s, 6 * s, 8 * s, 8 * s, (164, 164, 164, 255))
+
+    # 7. toposvalbard-tank (16x16 @ x=116,y=2): crisp dark circle (ARC=Tank)
+    circle(124 * s, 10 * s, 5 * s, (255, 255, 255, 235))
+    circle(124 * s, 10 * s, 4 * s, (52, 52, 52, 255))
+    circle(124 * s, 10 * s, 2.2 * s, (120, 120, 120, 255))
+
+    # 8. toposvalbard-tech-x (16x16 @ x=134,y=2): TopoSvalbard technical/mine x mark
+    for d in range(-4, 5):
+        rect((142 + d) * s - s // 2, (10 + d) * s - s // 2, max(2, 2 * s), max(2, 2 * s), (84, 84, 84, 245))
+        rect((142 + d) * s - s // 2, (10 - d) * s - s // 2, max(2, 2 * s), max(2, 2 * s), (84, 84, 84, 245))
+
+    # 9. toposvalbard-beacon (16x16 @ x=152,y=2): coastal beacon diamond
+    for dy in range(-5, 6):
+        bw = 6 - abs(dy)
+        rect((160 - bw) * s, (10 + dy) * s, (2 * bw) * s, s, (255, 255, 255, 235))
+    for dy in range(-4, 5):
+        bw = 5 - abs(dy)
+        rect((160 - bw) * s, (10 + dy) * s, (2 * bw) * s, s, (38, 38, 38, 255))
+    rect(159 * s, 9 * s, 2 * s, 2 * s, (230, 59, 50, 255))
+
+    # 10. toposvalbard-helipad (16x16 @ x=170,y=2): helipad ring + H
+    circle(178 * s, 10 * s, 6 * s, (255, 255, 255, 240))
+    circle(178 * s, 10 * s, 5 * s, (46, 46, 46, 255))
+    circle(178 * s, 10 * s, 3.8 * s, (255, 255, 255, 255))
+    rect(176 * s, 7 * s, s, 6 * s, (46, 46, 46, 255))
+    rect(179 * s, 7 * s, s, 6 * s, (46, 46, 46, 255))
+    rect(176 * s, 10 * s, 4 * s, s, (46, 46, 46, 255))
+
     suffix = "@2x" if scale == 2 else ""
     write_png(os.path.join(out_dir, f"sprite{suffix}.png"), w, h, px)
     manifest = {
@@ -557,6 +618,11 @@ def build_sprite(out_dir: str, scale: int) -> None:
         "toposvalbard-settlement-minor": {"width": 16 * s, "height": 16 * s, "x": 40 * s, "y": 2 * s, "pixelRatio": s},
         "toposvalbard-moraine-pattern": {"width": 16 * s, "height": 16 * s, "x": 60 * s, "y": 4 * s, "pixelRatio": s},
         "toposvalbard-riverplain-pattern": {"width": 16 * s, "height": 16 * s, "x": 78 * s, "y": 4 * s, "pixelRatio": s},
+        "toposvalbard-ruin": {"width": 16 * s, "height": 16 * s, "x": 98 * s, "y": 2 * s, "pixelRatio": s},
+        "toposvalbard-tank": {"width": 16 * s, "height": 16 * s, "x": 116 * s, "y": 2 * s, "pixelRatio": s},
+        "toposvalbard-tech-x": {"width": 16 * s, "height": 16 * s, "x": 134 * s, "y": 2 * s, "pixelRatio": s},
+        "toposvalbard-beacon": {"width": 16 * s, "height": 16 * s, "x": 152 * s, "y": 2 * s, "pixelRatio": s},
+        "toposvalbard-helipad": {"width": 16 * s, "height": 16 * s, "x": 170 * s, "y": 2 * s, "pixelRatio": s},
     }
     with open(os.path.join(out_dir, f"sprite{suffix}.json"), "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=2)
