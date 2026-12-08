@@ -31,6 +31,10 @@ on:
         description: 'Maximum DEM hillshade zoom (z11 = ~15.6 m/px at 78°N, matches 20 m DTM)'
         required: false
         default: '11'
+      public_base_url:
+        description: 'Optional public HTTPS base URL for FTP-hosted style.json (e.g. https://yourdomain.no/Svalbard-vectormap)'
+        required: false
+        default: ''
   schedule:
     - cron: '0 0 1 * *'
 
@@ -61,6 +65,7 @@ jobs:
             zlib1g-dev \
             unzip \
             curl \
+            lftp \
             jq \
             ca-certificates
           ogr2ogr --version
@@ -966,3 +971,87 @@ jobs:
               --notes "Built 100% from Norsk Polarinstitutt datasets: NP_S100_SHP, NP_S0_Stedsnavn_FileGDB, and NP_S0_DTM20 (EPSG:25833 -> EPSG:4326 / EPSG:3857 Terrarium DEM PMTiles) with TopoSvalbard colors, NW 315° hillshade, stippled moraines/river plains, red roads, peak spot heights, all mountain/river/glacier/valley names, sprites, and Course-Up ready style.json." \
               --latest
           fi
+
+      - name: Upload built map files to FTP server (ftp.domeneshop.no)
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER || vars.FTP_SERVER || 'ftp.domeneshop.no' }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_REMOTE_DIR: ${{ vars.FTP_REMOTE_DIR || 'www/Svalbard-vectormap' }}
+          PUBLIC_BASE_URL: ${{ inputs.public_base_url || vars.FTP_PUBLIC_BASE_URL || '' }}
+        run: |
+          if [[ -z "$FTP_USERNAME" || -z "$FTP_PASSWORD" ]]; then
+            echo "::warning::Skipping FTP upload: add FTP_USERNAME and FTP_PASSWORD in Repository Settings -> Secrets and variables -> Actions."
+            exit 0
+          fi
+
+          rm -rf dist/ftp
+          mkdir -p dist/ftp/fonts
+          cp dist/svalbard.pmtiles dist/svalbard-dem.pmtiles dist/sprite.png dist/sprite.json dist/sprite@2x.png dist/sprite@2x.json dist/ftp/
+
+          if [[ -n "$PUBLIC_BASE_URL" ]]; then
+            BASE="${PUBLIC_BASE_URL%/}"
+            jq --arg url "${BASE}/svalbard.pmtiles" \
+               --arg dem "${BASE}/svalbard-dem.pmtiles" \
+               --arg sprite "${BASE}/sprite" \
+               --arg glyphs "${BASE}/fonts/{fontstack}/{range}.pbf" \
+               '.sources.svalbard.url = $url | (if .sources["svalbard-dem"] then .sources["svalbard-dem"].url = $dem else . end) | .sprite = $sprite | .glyphs = $glyphs' \
+               dist/style.json > dist/ftp/style.json
+          else
+            jq --arg url "svalbard.pmtiles" \
+               --arg dem "svalbard-dem.pmtiles" \
+               --arg sprite "sprite" \
+               --arg glyphs "fonts/{fontstack}/{range}.pbf" \
+               '.sources.svalbard.url = $url | (if .sources["svalbard-dem"] then .sources["svalbard-dem"].url = $dem else . end) | .sprite = $sprite | .glyphs = $glyphs' \
+               dist/style.json > dist/ftp/style.json
+          fi
+
+          LFTP_SCRIPT="/tmp/upload_svalbard.lftp"
+          LFTP_FONTS="/tmp/upload_svalbard_fonts.lftp"
+          trap 'rm -f "$LFTP_SCRIPT" "$LFTP_FONTS"' EXIT
+          umask 077
+          : > "$LFTP_FONTS"
+
+          echo "Downloading unpacked Noto Sans font glyphs for offline use..."
+          echo 'mkdir -p -f "fonts"' >> "$LFTP_FONTS"
+          FONT_RANGES=(0-255 256-511 512-767 768-1023 1024-1279 7680-7935 8192-8447)
+          for FONT in "Noto Sans Regular" "Noto Sans Bold"; do
+            ENC_FONT="${FONT// /%20}"
+            mkdir -p "dist/ftp/fonts/${FONT}"
+            echo "mkdir -p -f \"fonts/${FONT}\"" >> "$LFTP_FONTS"
+            for RANGE in "${FONT_RANGES[@]}"; do
+              curl -fsSL --retry 3 "https://demotiles.maplibre.org/font/${ENC_FONT}/${RANGE}.pbf" \
+                -o "dist/ftp/fonts/${FONT}/${RANGE}.pbf"
+              echo "put -O \"fonts/${FONT}\" \"fonts/${FONT}/${RANGE}.pbf\"" >> "$LFTP_FONTS"
+            done
+          done
+
+          cat > "$LFTP_SCRIPT" <<EOF
+          set cmd:fail-exit yes
+          set ftp:passive-mode true
+          set ftp:ssl-allow true
+          set ftp:ssl-force false
+          set ssl:verify-certificate no
+          set xfer:clobber yes
+          set net:timeout 60
+          set net:max-retries 3
+          open -u "$FTP_USERNAME","$FTP_PASSWORD" "$FTP_SERVER"
+          mkdir -p -f "$FTP_REMOTE_DIR"
+          cd "$FTP_REMOTE_DIR"
+          lcd dist/ftp
+          put svalbard.pmtiles
+          put svalbard-dem.pmtiles
+          put style.json
+          put sprite.png
+          put sprite.json
+          put sprite@2x.png
+          put sprite@2x.json
+          EOF
+          cat "$LFTP_FONTS" >> "$LFTP_SCRIPT"
+          echo "bye" >> "$LFTP_SCRIPT"
+
+          echo "Uploading updated Svalbard map files and unpacked fonts to ${FTP_SERVER}/${FTP_REMOTE_DIR} ..."
+          lftp -f "$LFTP_SCRIPT"
+          echo "FTP upload complete."
+
+
