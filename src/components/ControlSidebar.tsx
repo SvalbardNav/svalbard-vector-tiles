@@ -18,7 +18,11 @@ import type {
   RepoConfig,
   StyleConfig,
 } from '../types/svalbard';
-import { getPmtilesReleaseUrl, THEME_PALETTES } from '../utils/mapStyleBuilder';
+import {
+  getDemPmtilesReleaseUrl,
+  getPmtilesReleaseUrl,
+  THEME_PALETTES,
+} from '../utils/mapStyleBuilder';
 
 interface ControlSidebarProps {
   repoConfig: RepoConfig;
@@ -29,6 +33,7 @@ interface ControlSidebarProps {
   navigationMode: NavigationMode;
   isSimulatingTrack: boolean;
   customPmtilesUrl: string | null;
+  customDemPmtilesUrl: string | null;
   onRepoConfigChange: (next: RepoConfig) => void;
   onStyleConfigChange: (next: StyleConfig) => void;
   onToggleLayer: (layer: MapLayerKey) => void;
@@ -37,12 +42,13 @@ interface ControlSidebarProps {
   onNavigationModeChange: (mode: NavigationMode) => void;
   onToggleSimulation: () => void;
   onResetNorth: () => void;
-  onApplyCustomPmtilesUrl: (url: string | null) => void;
+  onApplyCustomPmtilesUrl: (url: string | null, demUrl?: string | null) => void;
 }
 
 const LAYER_META: { key: MapLayerKey; label: string; source: string }[] = [
   { key: 'land', label: 'Land & Coastline', source: 'S100_Land_f.shp' },
   { key: 'glaciers', label: 'Glaciers & Ice Caps', source: 'S100_Isbreer_f.shp' },
+  { key: 'hillshade', label: 'Terrain Hillshade', source: 'NP_S0_DTM20 (svalbard-dem)' },
   { key: 'contours', label: 'Elevation Contours', source: 'S100_Koter_l.shp' },
   { key: 'lakes', label: 'Freshwater Lakes', source: 'S100_Vann_f.shp' },
   { key: 'cabins', label: 'Cabins & Stations', source: 'S100_TekniskSituasjon_p.shp' },
@@ -58,6 +64,7 @@ export function ControlSidebar({
   navigationMode,
   isSimulatingTrack,
   customPmtilesUrl,
+  customDemPmtilesUrl,
   onRepoConfigChange,
   onStyleConfigChange,
   onToggleLayer,
@@ -69,6 +76,7 @@ export function ControlSidebar({
   onApplyCustomPmtilesUrl,
 }: ControlSidebarProps) {
   const [pmtilesDraft, setPmtilesDraft] = useState<string>(customPmtilesUrl ?? '');
+  const [demPmtilesDraft, setDemPmtilesDraft] = useState<string>(customDemPmtilesUrl ?? '');
   const palette = THEME_PALETTES[styleConfig.theme];
 
   const getSwatchColor = (layer: MapLayerKey): string => {
@@ -77,6 +85,8 @@ export function ControlSidebar({
         return palette.land;
       case 'glaciers':
         return palette.glacierStroke;
+      case 'hillshade':
+        return palette.hillshadeShadow;
       case 'contours':
         return palette.contourIndex;
       case 'lakes':
@@ -237,7 +247,7 @@ export function ControlSidebar({
               <Layers className="w-3.5 h-3.5 text-blue-700" />
               <span>Norsk Polarinstitutt Layers</span>
             </div>
-            <span className="text-[11px] font-mono text-slate-500">6 layers</span>
+            <span className="text-[11px] font-mono text-slate-500">7 layers</span>
           </div>
 
           <div className="space-y-1">
@@ -417,40 +427,60 @@ export function ControlSidebar({
             </div>
             <button
               type="button"
-              onClick={() => setPmtilesDraft(getPmtilesReleaseUrl(repoConfig))}
+              onClick={() => {
+                setPmtilesDraft(getPmtilesReleaseUrl(repoConfig));
+                setDemPmtilesDraft(getDemPmtilesReleaseUrl(repoConfig));
+              }}
               className="text-[11px] font-medium text-blue-700 hover:text-blue-900 cursor-pointer"
             >
-              Fill Release URL
+              Fill Release URLs
             </button>
           </div>
           <p className="text-[11px] text-slate-500 leading-relaxed">
             Raw <code className="font-mono text-slate-700">.pmtiles</code> archives do not store
-            colors (so <code className="font-mono text-slate-700">pmtiles.io</code> assigns random
-            debug colors). Paste your Release URL below to render your real tiles with the official
-            TopoSvalbard style right here.
+            colors. Paste your published Release URLs below to preview both your vector tiles and
+            your Norsk Polarinstitutt <code className="font-mono text-slate-700">NP_S0_DTM20</code>{' '}
+            hillshade archive with the TopoSvalbard style.
           </p>
-          <input
-            type="url"
-            value={pmtilesDraft}
-            onChange={(e) => setPmtilesDraft(e.target.value)}
-            placeholder="https://github.com/.../svalbard.pmtiles"
-            className="w-full px-2.5 py-1.5 font-mono text-[11px] bg-white border border-slate-300 rounded-md focus:outline-none focus:border-blue-600"
-          />
+          <div className="space-y-2">
+            <input
+              type="url"
+              value={pmtilesDraft}
+              onChange={(e) => setPmtilesDraft(e.target.value)}
+              placeholder="https://github.com/.../svalbard.pmtiles"
+              aria-label="Vector PMTiles URL"
+              className="w-full px-2.5 py-1.5 font-mono text-[11px] bg-white border border-slate-300 rounded-md focus:outline-none focus:border-blue-600"
+            />
+            <input
+              type="url"
+              value={demPmtilesDraft}
+              onChange={(e) => setDemPmtilesDraft(e.target.value)}
+              placeholder="https://github.com/.../svalbard-dem.pmtiles (NP DTM20)"
+              aria-label="NP DTM20 Hillshade PMTiles URL"
+              className="w-full px-2.5 py-1.5 font-mono text-[11px] bg-white border border-slate-300 rounded-md focus:outline-none focus:border-blue-600"
+            />
+          </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => onApplyCustomPmtilesUrl(pmtilesDraft.trim() || null)}
+              onClick={() =>
+                onApplyCustomPmtilesUrl(
+                  pmtilesDraft.trim() || null,
+                  demPmtilesDraft.trim() || null
+                )
+              }
               className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-md transition-colors cursor-pointer"
             >
               <Compass className="w-3.5 h-3.5" />
               <span>Render with TopoSvalbard Style</span>
             </button>
-            {customPmtilesUrl && (
+            {(customPmtilesUrl || customDemPmtilesUrl) && (
               <button
                 type="button"
                 onClick={() => {
                   setPmtilesDraft('');
-                  onApplyCustomPmtilesUrl(null);
+                  setDemPmtilesDraft('');
+                  onApplyCustomPmtilesUrl(null, null);
                 }}
                 className="px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 border border-slate-300 rounded-md cursor-pointer"
               >

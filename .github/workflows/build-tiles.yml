@@ -15,6 +15,10 @@ on:
         description: 'Norsk Polarinstitutt NP_S0_Stedsnavn FileGDB ZIP URL'
         required: false
         default: 'https://publicdatasets.data.npolar.no/kartdata/NP_S0_Stedsnavn_FileGDB.zip'
+      dtm_url:
+        description: 'Norsk Polarinstitutt Svalbard DTM ZIP URL (NP_S0_DTM20 or NP_S0_DTM50)'
+        required: false
+        default: 'https://publicdatasets.data.npolar.no/kartdata/S0_Terrengmodell/Mosaikk/NP_S0_DTM20.zip'
       min_zoom:
         description: 'Minimum vector tile zoom'
         required: false
@@ -23,6 +27,10 @@ on:
         description: 'Maximum vector tile zoom'
         required: false
         default: '14'
+      dem_max_zoom:
+        description: 'Maximum DEM hillshade zoom (z12 = ~8 m/px at 78°N)'
+        required: false
+        default: '12'
   schedule:
     - cron: '0 0 1 * *'
 
@@ -31,28 +39,36 @@ permissions:
 
 jobs:
   build-tiles:
-    name: Build & Publish TopoSvalbard PMTiles
+    name: Build & Publish TopoSvalbard Vector + DTM Hillshade PMTiles
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
 
-      - name: Install GDAL and Tippecanoe build dependencies
+      - name: Install GDAL, Python raster tools, Tippecanoe deps & go-pmtiles
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             gdal-bin \
             libgdal-dev \
+            python3 \
+            python3-gdal \
+            python3-numpy \
+            python3-pil \
             build-essential \
             libsqlite3-dev \
             zlib1g-dev \
             unzip \
             curl \
             jq \
-            python3 \
             ca-certificates
           ogr2ogr --version
+
+          curl -fL "https://github.com/protomaps/go-pmtiles/releases/download/v1.31.2/go-pmtiles_1.31.2_Linux_x86_64.tar.gz" -o /tmp/go-pmtiles.tar.gz
+          tar -xzf /tmp/go-pmtiles.tar.gz -C /tmp pmtiles
+          sudo install -m 755 /tmp/pmtiles /usr/local/bin/pmtiles
+          pmtiles version
 
       - name: Compile Felt tippecanoe from source
         run: |
@@ -62,12 +78,13 @@ jobs:
           sudo make install
           tippecanoe --version
 
-      - name: Download Norsk Polarinstitutt datasets
+      - name: Download Norsk Polarinstitutt datasets (S100 + Stedsnavn + S0 DTM)
         env:
           S100_URL: ${{ inputs.s100_url || 'https://publicdatasets.data.npolar.no/kartdata/NP_S100_SHP.zip' }}
           S0_URL: ${{ inputs.s0_stedsnavn_url || 'https://publicdatasets.data.npolar.no/kartdata/NP_S0_Stedsnavn_FileGDB.zip' }}
+          DTM_URL: ${{ inputs.dtm_url || 'https://publicdatasets.data.npolar.no/kartdata/S0_Terrengmodell/Mosaikk/NP_S0_DTM20.zip' }}
         run: |
-          mkdir -p data/s100 data/stedsnavn geojson dist
+          mkdir -p data/s100 data/stedsnavn data/dtm geojson dist
 
           download_zip() {
             local out="$1"
@@ -95,15 +112,24 @@ jobs:
             "https://publicdatasets.data.npolar.no/kartdata/NP_S0_Stedsnavn_FileGDB.zip" \
             "https://publicdata.npolar.no/kartdata/NP_S0_Stedsnavn_FileGDB.zip"
 
+          download_zip data/dtm.zip \
+            "$DTM_URL" \
+            "https://publicdatasets.data.npolar.no/kartdata/S0_Terrengmodell/Mosaikk/NP_S0_DTM20.zip" \
+            "https://publicdatasets.data.npolar.no/kartdata/S0_Terrengmodell/Mosaikk/NP_S0_DTM50.zip"
+
           unzip -o -q data/s100.zip -d data/s100
           unzip -o -q data/stedsnavn.zip -d data/stedsnavn
+          unzip -o -q data/dtm.zip -d data/dtm
+          rm -f data/s100.zip data/stedsnavn.zip data/dtm.zip
 
           echo "=== Extracted S100 Shapefiles ==="
           find data/s100 -iname "*.shp" | sort
           echo "=== Extracted Stedsnavn Containers ==="
           find data/stedsnavn \( -iname "*.gdb" -o -iname "*.shp" -o -iname "*.gpkg" \) | sort
+          echo "=== Extracted NP Svalbard DTM GeoTIFFs ==="
+          find data/dtm -iname "*.tif" | sort
 
-      - name: Extract and reproject TopoSvalbard layers (EPSG:25833 -> EPSG:4326)
+      - name: Extract and reproject TopoSvalbard vector layers (EPSG:25833 -> EPSG:4326)
         run: |
           extract_shp() {
             local pattern="$1"
@@ -199,13 +225,11 @@ jobs:
               fi
             }
 
-            # Point place names (settlements, mountains, peaks, ridges, passes, capes)
             extract_gdb_layer "S2000_Stedsnavn_p" 1 geojson/places.geojsonseq
             extract_gdb_layer "S1000_Stedsnavn_p" 2 geojson/places.geojsonseq
             extract_gdb_layer "S250_Stedsnavn_p" 3 geojson/places.geojsonseq
             extract_gdb_layer "S100_Stedsnavn_p" 4 geojson/places.geojsonseq
 
-            # Line place names (rivers, glaciers, valleys, fjords, sounds)
             extract_gdb_layer "S2000_Stedsnavn_l" 1 geojson/place_lines.geojsonseq
             extract_gdb_layer "S1000_Stedsnavn_l" 2 geojson/place_lines.geojsonseq
             extract_gdb_layer "S250_Stedsnavn_l" 3 geojson/place_lines.geojsonseq
@@ -279,7 +303,6 @@ jobs:
             PARTS+=(dist/contours.pmtiles)
           fi
 
-          # Compile ALL mountain/peak/settlement point names with --drop-rate=1 (NEVER drop names!)
           if [[ -s "geojson/places.geojsonseq" ]]; then
             tippecanoe \
               -o dist/places.pmtiles \
@@ -300,7 +323,6 @@ jobs:
             PARTS+=(dist/places.pmtiles)
           fi
 
-          # Compile ALL river/glacier/valley/fjord line names with ZERO dropping & full line curves
           if [[ -s "geojson/place_lines.geojsonseq" ]]; then
             tippecanoe \
               -o dist/place_lines.pmtiles \
@@ -329,6 +351,167 @@ jobs:
             "${PARTS[@]}"
 
           ls -lh dist/svalbard.pmtiles
+
+      - name: Build svalbard-dem.pmtiles from Norsk Polarinstitutt NP_S0_DTM20
+        env:
+          MIN_ZOOM: ${{ inputs.min_zoom || '4' }}
+          DEM_MAX_ZOOM: ${{ inputs.dem_max_zoom || '12' }}
+        run: |
+          DTM_TIF=$(find data/dtm -type f -iname "*.tif" | head -n 1 || true)
+          if [[ -z "$DTM_TIF" ]]; then
+            echo "::error::No GeoTIFF found inside data/dtm"
+            exit 1
+          fi
+          echo "Using Norsk Polarinstitutt DTM: $DTM_TIF"
+
+          if [[ -f scripts/build-dem-pmtiles.py ]]; then
+            python3 scripts/build-dem-pmtiles.py "$DTM_TIF" dist/svalbard-dem.mbtiles "$MIN_ZOOM" "$DEM_MAX_ZOOM"
+          else
+            python3 - "$DTM_TIF" dist/svalbard-dem.mbtiles "$MIN_ZOOM" "$DEM_MAX_ZOOM" <<'PY'
+          import io, math, os, sqlite3, subprocess, sys
+          from concurrent.futures import ProcessPoolExecutor
+          import numpy as np
+          from osgeo import gdal
+          from PIL import Image
+
+          gdal.UseExceptions()
+          ORIGIN = 20037508.342789244
+          WORLD = 2.0 * ORIGIN
+          WARPED_TIF = "/tmp/np_dtm_3857.tif"
+          _DS = None
+
+          def init_worker(path):
+              global _DS
+              _DS = gdal.Open(path, gdal.GA_ReadOnly)
+
+          def render_tile(args):
+              z, tx, ty = args
+              n = 1 << z
+              tile_m = WORLD / n
+              x0 = -ORIGIN + tx * tile_m
+              x1 = x0 + tile_m
+              y1 = ORIGIN - ty * tile_m
+              y0 = y1 - tile_m
+
+              ds = gdal.Warp(
+                  "", _DS, format="MEM", width=256, height=256,
+                  outputBounds=(x0, y0, x1, y1),
+                  resampleAlg=gdal.GRA_Bilinear,
+                  srcNodata=-9999.0, dstNodata=-9999.0,
+              )
+              arr = ds.GetRasterBand(1).ReadAsArray().astype(np.float32)
+              ds = None
+
+              valid = (arr > -500.0) & np.isfinite(arr)
+              if not np.any(valid):
+                  return None
+              elev = np.where(valid & (arr > 0.0), arr, 0.0)
+              if float(np.max(elev)) <= 0.05:
+                  return None
+
+              val = np.clip(elev + 32768.0, 0.0, 65535.996)
+              r = np.floor(val / 256.0).astype(np.uint8)
+              g = np.floor(val - r.astype(np.float32) * 256.0).astype(np.uint8)
+              b = np.floor((val - np.floor(val)) * 256.0).astype(np.uint8)
+              rgb = np.stack([r, g, b], axis=-1)
+
+              buf = io.BytesIO()
+              Image.fromarray(rgb, mode="RGB").save(buf, format="PNG", compress_level=6)
+              tms_y = (n - 1) - ty
+              return (z, tx, tms_y, buf.getvalue())
+
+          def main():
+              src_tif, out_mbtiles = sys.argv[1], sys.argv[2]
+              min_z, max_z = int(sys.argv[3]), int(sys.argv[4])
+
+              src_ds = gdal.Open(src_tif, gdal.GA_ReadOnly)
+              has_proj = bool(src_ds.GetProjection())
+              src_ds = None
+
+              warp_cmd = [
+                  "gdalwarp", "-overwrite", "-t_srs", "EPSG:3857",
+                  "-r", "bilinear", "-ot", "Float32", "-dstnodata", "-9999",
+                  "-co", "TILED=YES", "-co", "COMPRESS=DEFLATE", "-co", "BIGTIFF=IF_SAFER",
+                  "-multi", "-wo", "NUM_THREADS=ALL_CPUS",
+              ]
+              if not has_proj:
+                  warp_cmd += ["-s_srs", "EPSG:25833"]
+              warp_cmd += [src_tif, WARPED_TIF]
+              subprocess.run(warp_cmd, check=True)
+              subprocess.run(
+                  ["gdaladdo", "-r", "average", "--config", "COMPRESS_OVERVIEW", "DEFLATE",
+                   WARPED_TIF, "2", "4", "8", "16", "32", "64", "128"],
+                  check=True,
+              )
+
+              ds = gdal.Open(WARPED_TIF, gdal.GA_ReadOnly)
+              gt = ds.GetGeoTransform()
+              minx = gt[0]
+              maxy = gt[3]
+              maxx = minx + gt[1] * ds.RasterXSize
+              miny = maxy + gt[5] * ds.RasterYSize
+              ds = None
+
+              if os.path.exists(out_mbtiles):
+                  os.remove(out_mbtiles)
+              conn = sqlite3.connect(out_mbtiles)
+              conn.execute("PRAGMA synchronous=OFF")
+              conn.execute("PRAGMA journal_mode=MEMORY")
+              conn.execute("CREATE TABLE metadata (name TEXT, value TEXT)")
+              conn.execute("CREATE TABLE tiles (zoom_level INTEGER, tile_column INTEGER, tile_row INTEGER, tile_data BLOB)")
+              conn.execute("CREATE UNIQUE INDEX tile_index ON tiles (zoom_level, tile_column, tile_row)")
+
+              meta = [
+                  ("name", "Svalbard Terrain DEM (NP_S0_DTM20)"),
+                  ("type", "baselayer"),
+                  ("version", "1.0"),
+                  ("description", "Terrarium RGB raster-dem tiles compiled from Norsk Polarinstitutt NP_S0_DTM20"),
+                  ("format", "png"),
+                  ("minzoom", str(min_z)),
+                  ("maxzoom", str(max_z)),
+                  ("bounds", "9.5,74.2,34.0,81.0"),
+                  ("attribution", "© Norsk Polarinstitutt (NP_S0_DTM20, CC BY 4.0)"),
+              ]
+              conn.executemany("INSERT INTO metadata VALUES (?, ?)", meta)
+
+              total_written = 0
+              workers = max(1, os.cpu_count() or 2)
+              with ProcessPoolExecutor(max_workers=workers, initializer=init_worker, initargs=(WARPED_TIF,)) as pool:
+                  for z in range(min_z, max_z + 1):
+                      n = 1 << z
+                      tile_m = WORLD / n
+                      tx0 = max(0, int(math.floor((minx + ORIGIN) / tile_m)))
+                      tx1 = min(n - 1, int(math.floor((maxx + ORIGIN) / tile_m)))
+                      ty0 = max(0, int(math.floor((ORIGIN - maxy) / tile_m)))
+                      ty1 = min(n - 1, int(math.floor((ORIGIN - miny) / tile_m)))
+                      tasks = [(z, tx, ty) for tx in range(tx0, tx1 + 1) for ty in range(ty0, ty1 + 1)]
+                      batch = []
+                      z_written = 0
+                      for res in pool.map(render_tile, tasks, chunksize=32):
+                          if res is not None:
+                              batch.append(res)
+                              z_written += 1
+                              if len(batch) >= 500:
+                                  conn.executemany("INSERT OR REPLACE INTO tiles VALUES (?, ?, ?, ?)", batch)
+                                  batch.clear()
+                      if batch:
+                          conn.executemany("INSERT OR REPLACE INTO tiles VALUES (?, ?, ?, ?)", batch)
+                      conn.commit()
+                      total_written += z_written
+                      print(f"[DEM z={z}] wrote {z_written} land tiles (scanned {len(tasks)})")
+
+              conn.close()
+              os.remove(WARPED_TIF)
+              print(f"Total Terrarium DEM tiles written: {total_written}")
+
+          if __name__ == "__main__":
+              main()
+          PY
+          fi
+
+          pmtiles convert dist/svalbard-dem.mbtiles dist/svalbard-dem.pmtiles
+          rm -f dist/svalbard-dem.mbtiles
+          ls -lh dist/svalbard-dem.pmtiles
 
       - name: Generate TopoSvalbard MapLibre sprite sheet (1x & 2x)
         run: |
@@ -368,35 +551,28 @@ jobs:
                           if (x - cx) ** 2 + (y - cy) ** 2 <= r2:
                               px[y][x] = rgba
 
-              # 1. toposvalbard-cabin (16x16 at 1x) — crisp dark square with white halo
               rect(3*s, 5*s, 10*s, 10*s, (255, 255, 255, 235))
               rect(4*s, 6*s, 8*s, 8*s, (26, 26, 26, 255))
               rect(5*s, 7*s, 6*s, 6*s, (46, 46, 46, 255))
 
-              # 2. toposvalbard-settlement-major (20x20 at 1x)
               circle(28*s, 10*s, 7*s, (255, 255, 255, 255))
               circle(28*s, 10*s, 6*s, (60, 60, 60, 255))
               circle(28*s, 10*s, 4.5*s, (255, 255, 255, 255))
               circle(28*s, 10*s, 3*s, (200, 50, 50, 255))
 
-              # 3. toposvalbard-settlement-minor (16x16 at 1x)
               circle(48*s, 10*s, 5*s, (255, 255, 255, 255))
               circle(48*s, 10*s, 4*s, (60, 60, 60, 255))
               circle(48*s, 10*s, 2.5*s, (255, 255, 255, 255))
               circle(48*s, 10*s, 1.5*s, (60, 60, 60, 255))
 
-              # 4. toposvalbard-moraine-pattern (16x16 seamless brown stipple over warm sand)
               mx, my = 60 * s, 4 * s
               rect(mx, my, 16*s, 16*s, (224, 211, 188, 225))
-              moraine_dots = [(2, 2), (7, 1), (12, 3), (4, 6), (10, 6), (14, 8), (1, 10), (7, 11), (12, 13), (4, 14), (15, 2), (9, 15)]
-              for dx, dy in moraine_dots:
+              for dx, dy in [(2, 2), (7, 1), (12, 3), (4, 6), (10, 6), (14, 8), (1, 10), (7, 11), (12, 13), (4, 14), (15, 2), (9, 15)]:
                   rect(mx + dx*s, my + dy*s, max(1, s), max(1, s), (120, 98, 74, 240))
 
-              # 5. toposvalbard-riverplain-pattern (16x16 seamless light-blue stipple)
               rx, ry = 78 * s, 4 * s
               rect(rx, ry, 16*s, 16*s, (220, 238, 248, 235))
-              river_dots = [(2, 3), (8, 2), (13, 4), (5, 8), (11, 9), (2, 13), (9, 14), (14, 12)]
-              for dx, dy in river_dots:
+              for dx, dy in [(2, 3), (8, 2), (13, 4), (5, 8), (11, 9), (2, 13), (9, 14), (14, 12)]:
                   rect(rx + dx*s, ry + dy*s, max(1, s), max(1, s), (88, 185, 245, 230))
 
               suffix = "@2x" if scale == 2 else ""
@@ -424,16 +600,17 @@ jobs:
         run: |
           RELEASE_BASE="https://github.com/${{ github.repository }}/releases/download/${RELEASE_TAG}"
           PMTILES_URL="pmtiles://${RELEASE_BASE}/svalbard.pmtiles"
+          DEM_URL="pmtiles://${RELEASE_BASE}/svalbard-dem.pmtiles"
           SPRITE_URL="${RELEASE_BASE}/sprite"
           if [[ -f style/style.json ]]; then
-            jq --arg url "$PMTILES_URL" --arg sprite "$SPRITE_URL" \
-              '.sources.svalbard.url = $url | .sprite = $sprite' \
+            jq --arg url "$PMTILES_URL" --arg dem "$DEM_URL" --arg sprite "$SPRITE_URL" \
+              '.sources.svalbard.url = $url | (if .sources["svalbard-dem"] then .sources["svalbard-dem"].url = $dem else . end) | .sprite = $sprite' \
               style/style.json > dist/style.json
           else
             cat > dist/style.json <<EOF
           {
             "version": 8,
-            "name": "TopoSvalbard Official Vector Style (Norsk Polarinstitutt S100 + S0)",
+            "name": "TopoSvalbard Official Vector Style (Norsk Polarinstitutt S100 + S0 + DTM20)",
             "center": [15.635, 78.21],
             "zoom": 11,
             "sprite": "${SPRITE_URL}",
@@ -443,6 +620,13 @@ jobs:
                 "type": "vector",
                 "url": "${PMTILES_URL}",
                 "attribution": "© Norsk Polarinstitutt (NP_S100_SHP & NP_S0_Stedsnavn_FileGDB, CC BY 4.0)"
+              },
+              "svalbard-dem": {
+                "type": "raster-dem",
+                "url": "${DEM_URL}",
+                "encoding": "terrarium",
+                "tileSize": 256,
+                "attribution": "© Norsk Polarinstitutt (NP_S0_DTM20, CC BY 4.0)"
               }
             },
             "layers": [
@@ -459,6 +643,19 @@ jobs:
                 "source-layer": "builtup",
                 "minzoom": 8,
                 "paint": { "fill-color": ["match", ["coalesce", ["get", "KAT"], ["get", "kat"], ""], "Rullebane", "#D9B8B8", "#F4CBCB"] }
+              },
+              {
+                "id": "svalbard-hillshade",
+                "type": "hillshade",
+                "source": "svalbard-dem",
+                "paint": {
+                  "hillshade-illumination-direction": 315,
+                  "hillshade-illumination-anchor": "viewport",
+                  "hillshade-exaggeration": 0.45,
+                  "hillshade-shadow-color": "#5E5446",
+                  "hillshade-highlight-color": "#FFFDF8",
+                  "hillshade-accent-color": "#7D715E"
+                }
               },
               {
                 "id": "svalbard-contours-land-minor",
@@ -640,13 +837,14 @@ jobs:
           EOF
           fi
 
-      - name: Publish svalbard.pmtiles, style.json & sprites to GitHub Release
+      - name: Publish svalbard.pmtiles, svalbard-dem.pmtiles, style.json & sprites to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ inputs.release_tag || 'latest-tiles' }}
         run: |
           ASSETS=(
             dist/svalbard.pmtiles
+            dist/svalbard-dem.pmtiles
             dist/style.json
             dist/sprite.png
             dist/sprite.json
@@ -658,7 +856,7 @@ jobs:
           else
             gh release create "$RELEASE_TAG" \
               "${ASSETS[@]}" \
-              --title "Svalbard Vector Tiles ($RELEASE_TAG)" \
-              --notes "Built automatically from Norsk Polarinstitutt NP_S100_SHP and NP_S0_Stedsnavn_FileGDB (EPSG:25833 -> EPSG:4326) with official TopoSvalbard colors, stippled moraines/river plains, red roads, peak spot heights, all mountain/river/glacier/valley names, sprites, and Course-Up ready style.json." \
+              --title "Svalbard Vector & Hillshade Tiles ($RELEASE_TAG)" \
+              --notes "Built 100% from Norsk Polarinstitutt datasets: NP_S100_SHP, NP_S0_Stedsnavn_FileGDB, and NP_S0_DTM20 (EPSG:25833 -> EPSG:4326 / EPSG:3857 Terrarium DEM PMTiles) with TopoSvalbard colors, NW 315° hillshade, stippled moraines/river plains, red roads, peak spot heights, all mountain/river/glacier/valley names, sprites, and Course-Up ready style.json." \
               --latest
           fi

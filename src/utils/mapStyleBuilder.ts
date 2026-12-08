@@ -51,13 +51,19 @@ export interface ThemePalette {
   textHalo: string;
   textWaterHalo: string;
   routeLine: string;
+  hillshadeShadow: string;
+  hillshadeHighlight: string;
+  hillshadeAccent: string;
 }
+
+export const SVALBARD_DEM_TILES_URL =
+  'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
 
 export const THEME_PALETTES: Record<StyleTheme, ThemePalette> = {
   'arctic-daylight': {
     name: 'TopoSvalbard Official (toposvalbard.npolar.no)',
     description:
-      'Matched to Norsk Polarinstitutt TopoSvalbard basemap colors, stippled moraines, red Longyearbyen roads, dual land/glacier contours, spot heights, and curved river/glacier labels.',
+      'Matched to Norsk Polarinstitutt TopoSvalbard basemap colors, NW terrain hillshade, stippled moraines, red Longyearbyen roads, dual contours, spot heights, and curved river/glacier labels.',
     ocean: '#BFE5FB',
     land: '#E6D8BE',
     landStroke: '#5BBBF5',
@@ -86,6 +92,9 @@ export const THEME_PALETTES: Record<StyleTheme, ThemePalette> = {
     textHalo: '#F6EFE2',
     textWaterHalo: '#F2FAFF',
     routeLine: '#C83232',
+    hillshadeShadow: '#5E5446',
+    hillshadeHighlight: '#FFFDF8',
+    hillshadeAccent: '#7D715E',
   },
   'polar-night': {
     name: 'Polar Night (Cockpit Dark)',
@@ -119,6 +128,9 @@ export const THEME_PALETTES: Record<StyleTheme, ThemePalette> = {
     textHalo: '#091522',
     textWaterHalo: '#091522',
     routeLine: '#38BDF8',
+    hillshadeShadow: '#020617',
+    hillshadeHighlight: '#475569',
+    hillshadeAccent: '#1E293B',
   },
   'nautical-chart': {
     name: 'Hydrographic Chart (S-57)',
@@ -152,6 +164,9 @@ export const THEME_PALETTES: Record<StyleTheme, ThemePalette> = {
     textHalo: '#F8FAFC',
     textWaterHalo: '#E0F2FE',
     routeLine: '#0F766E',
+    hillshadeShadow: '#57534E',
+    hillshadeHighlight: '#FFFFFF',
+    hillshadeAccent: '#78716C',
   },
 };
 
@@ -168,20 +183,23 @@ export function getPmtilesReleaseUrl(repo: RepoConfig): string {
   return `${getReleaseBaseUrl(repo)}/svalbard.pmtiles`;
 }
 
+export function getDemPmtilesReleaseUrl(repo: RepoConfig): string {
+  return `${getReleaseBaseUrl(repo)}/svalbard-dem.pmtiles`;
+}
+
 export function getSpriteReleaseUrl(repo: RepoConfig): string {
   return `${getReleaseBaseUrl(repo)}/sprite`;
 }
 
 /**
  * Generates the production-ready MapLibre GL `style.json` shipped in the
- * GitHub Release alongside `svalbard.pmtiles` and the TopoSvalbard sprite sheet.
- * Renders the full TopoSvalbard layer stack: stippled moraines & river plains,
- * red Longyearbyen roads, dual land/glacier contours + labels, peak spot heights,
- * all mountain point names (`places`), and curved river/glacier/valley line names (`place_lines`).
+ * GitHub Release alongside `svalbard.pmtiles`, `svalbard-dem.pmtiles` (built
+ * from Norsk Polarinstitutt NP_S0_DTM20), and the TopoSvalbard sprite sheet.
  */
 export function buildProductionStyleJson(repo: RepoConfig, styleConfig: StyleConfig): StyleSpecification {
   const p = THEME_PALETTES[styleConfig.theme];
   const pmtilesUrl = getPmtilesReleaseUrl(repo);
+  const demPmtilesUrl = getDemPmtilesReleaseUrl(repo);
   const spriteUrl = getSpriteReleaseUrl(repo);
   const rotationAlign = styleConfig.textRotationAlignment;
   const pitchAlign = styleConfig.textPitchAlignment;
@@ -291,6 +309,26 @@ export function buildProductionStyleJson(repo: RepoConfig, styleConfig: StyleCon
         ],
       },
     },
+  ];
+
+  // TopoSvalbard NW-illuminated terrain hillshade (sits above land/glaciers/moraines and below contours/water/labels)
+  if (styleConfig.showHillshade) {
+    productionLayers.push({
+      id: 'svalbard-hillshade',
+      type: 'hillshade',
+      source: 'svalbard-dem',
+      paint: {
+        'hillshade-illumination-direction': 315,
+        'hillshade-illumination-anchor': rotationAlign,
+        'hillshade-exaggeration': styleConfig.hillshadeExaggeration,
+        'hillshade-shadow-color': p.hillshadeShadow,
+        'hillshade-highlight-color': p.hillshadeHighlight,
+        'hillshade-accent-color': p.hillshadeAccent,
+      },
+    });
+  }
+
+  productionLayers.push(
     // TopoSvalbard dual-color contours: warm brown on land, sky blue on glaciers
     {
       id: 'svalbard-contours-land-minor',
@@ -339,8 +377,8 @@ export function buildProductionStyleJson(repo: RepoConfig, styleConfig: StyleCon
         'line-color': p.contourGlacierIndex,
         'line-width': ['interpolate', ['linear'], ['zoom'], 6, 0.7, 12, 1.25],
       },
-    },
-  ];
+    }
+  );
 
   if (styleConfig.showContourLabels) {
     productionLayers.push({
@@ -571,7 +609,7 @@ export function buildProductionStyleJson(repo: RepoConfig, styleConfig: StyleCon
     version: 8,
     name: 'TopoSvalbard Official Vector Style (Norsk Polarinstitutt S100 + S0)',
     metadata: {
-      'svalbard:source': 'Norsk Polarinstitutt NP_S100_SHP & NP_S0_Stedsnavn_FileGDB (CC BY 4.0)',
+      'svalbard:source': 'Norsk Polarinstitutt NP_S100_SHP, NP_S0_Stedsnavn_FileGDB & NP_S0_DTM20 (CC BY 4.0)',
       'svalbard:palette_reference': 'https://toposvalbard.npolar.no',
       'svalbard:crs_input': 'EPSG:25833',
       'svalbard:crs_output': 'EPSG:4326',
@@ -587,6 +625,17 @@ export function buildProductionStyleJson(repo: RepoConfig, styleConfig: StyleCon
         url: `pmtiles://${pmtilesUrl}`,
         attribution: '© Norsk Polarinstitutt (NP_S100_SHP & NP_S0_Stedsnavn_FileGDB, CC BY 4.0)',
       },
+      ...(styleConfig.showHillshade
+        ? {
+            'svalbard-dem': {
+              type: 'raster-dem' as const,
+              url: `pmtiles://${demPmtilesUrl}`,
+              encoding: 'terrarium' as const,
+              tileSize: 256,
+              attribution: '© Norsk Polarinstitutt (NP_S0_DTM20, CC BY 4.0)',
+            },
+          }
+        : {}),
     },
     layers: productionLayers,
   };
@@ -594,13 +643,14 @@ export function buildProductionStyleJson(repo: RepoConfig, styleConfig: StyleCon
 
 /**
  * Builds the live interactive MapLibre style for both the built-in Svalbard
- * preview AND any live published `svalbard.pmtiles` URL pasted by the user.
+ * preview AND any live published `svalbard.pmtiles` + `svalbard-dem.pmtiles` URLs.
  */
 export function buildInteractivePreviewStyle(
   styleConfig: StyleConfig,
   visibility: LayerVisibility,
   options: {
     customPmtilesUrl?: string | null;
+    customDemPmtilesUrl?: string | null;
     useNativeGlyphs: boolean;
     routeGeoJson: GeoJsonFeatureCollection;
     vesselGeoJson: GeoJsonFeatureCollection;
@@ -612,6 +662,26 @@ export function buildInteractivePreviewStyle(
   const isPmtiles = Boolean(options.customPmtilesUrl);
   const isTopoOfficial = styleConfig.theme === 'arctic-daylight';
 
+  const demSource = options.customDemPmtilesUrl
+    ? {
+        type: 'raster-dem' as const,
+        url: options.customDemPmtilesUrl.startsWith('pmtiles://')
+          ? options.customDemPmtilesUrl
+          : `pmtiles://${options.customDemPmtilesUrl}`,
+        encoding: 'terrarium' as const,
+        tileSize: 256,
+        attribution: '© Norsk Polarinstitutt (NP_S0_DTM20 PMTiles)',
+      }
+    : {
+        type: 'raster-dem' as const,
+        tiles: [SVALBARD_DEM_TILES_URL],
+        encoding: 'terrarium' as const,
+        tileSize: 256,
+        minzoom: 0,
+        maxzoom: 14,
+        attribution: 'Preview DEM (Production Release uses NP_S0_DTM20)',
+      };
+
   const sources: StyleSpecification['sources'] = isPmtiles
     ? {
         svalbard: {
@@ -621,6 +691,7 @@ export function buildInteractivePreviewStyle(
             : `pmtiles://${options.customPmtilesUrl!}`,
           attribution: '© Norsk Polarinstitutt (Live PMTiles Archive)',
         },
+        'svalbard-dem': demSource,
         expeditionRoute: {
           type: 'geojson',
           data: options.routeGeoJson,
@@ -637,6 +708,7 @@ export function buildInteractivePreviewStyle(
         lakes: { type: 'geojson', data: SVALBARD_LAKES_GEOJSON },
         cabins: { type: 'geojson', data: SVALBARD_CABINS_GEOJSON },
         places: { type: 'geojson', data: SVALBARD_PLACES_GEOJSON },
+        'svalbard-dem': demSource,
         expeditionRoute: { type: 'geojson', data: options.routeGeoJson },
         expeditionVessel: { type: 'geojson', data: options.vesselGeoJson },
       };
@@ -749,6 +821,24 @@ export function buildInteractivePreviewStyle(
       }
     );
   }
+
+  // Terrain hillshade sits cleanly above land/glaciers/moraines/builtup and below contours/water/roads/labels
+  layers.push({
+    id: 'svalbard-hillshade',
+    type: 'hillshade',
+    source: 'svalbard-dem',
+    layout: {
+      visibility: vis(visibility.hillshade && styleConfig.showHillshade),
+    },
+    paint: {
+      'hillshade-illumination-direction': 315,
+      'hillshade-illumination-anchor': rotationAlign,
+      'hillshade-exaggeration': styleConfig.hillshadeExaggeration,
+      'hillshade-shadow-color': p.hillshadeShadow,
+      'hillshade-highlight-color': p.hillshadeHighlight,
+      'hillshade-accent-color': p.hillshadeAccent,
+    },
+  });
 
   layers.push({
     id: 'svalbard-contours-line',

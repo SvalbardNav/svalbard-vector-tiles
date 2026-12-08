@@ -27,6 +27,7 @@ interface SvalbardMapExplorerProps {
   navigationMode: NavigationMode;
   isSimulatingTrack: boolean;
   customPmtilesUrl: string | null;
+  customDemPmtilesUrl: string | null;
   onBearingChange: (bearing: number) => void;
   onPitchChange: (pitch: number) => void;
   onResetNorth: () => void;
@@ -156,6 +157,7 @@ export function SvalbardMapExplorer({
   navigationMode,
   isSimulatingTrack,
   customPmtilesUrl,
+  customDemPmtilesUrl,
   onBearingChange,
   onPitchChange,
   onResetNorth,
@@ -246,11 +248,20 @@ export function SvalbardMapExplorer({
     () =>
       buildInteractivePreviewStyle(styleConfig, visibility, {
         customPmtilesUrl,
+        customDemPmtilesUrl,
         useNativeGlyphs,
         routeGeoJson,
         vesselGeoJson,
       }),
-    [styleConfig, visibility, customPmtilesUrl, useNativeGlyphs, routeGeoJson, vesselGeoJson]
+    [
+      styleConfig,
+      visibility,
+      customPmtilesUrl,
+      customDemPmtilesUrl,
+      useNativeGlyphs,
+      routeGeoJson,
+      vesselGeoJson,
+    ]
   );
 
   // Project S0_Stedsnavn fallback labels when remote glyph PBFs are unavailable
@@ -331,7 +342,7 @@ export function SvalbardMapExplorer({
     });
 
     map.on('error', (ev: maplibregl.ErrorEvent) => {
-      if (customPmtilesUrl && ev.error?.message) {
+      if ((customPmtilesUrl || customDemPmtilesUrl) && ev.error?.message) {
         setMapError(`Unable to load PMTiles archive: ${ev.error.message}`);
       }
     });
@@ -613,7 +624,15 @@ export function SvalbardMapExplorer({
         </div>
 
         <div className="hidden xl:flex items-center gap-2 text-xs text-slate-500 font-mono tabular-nums whitespace-nowrap shrink-0">
-          <span>{customPmtilesUrl ? 'Live PMTiles Source' : 'Embedded S100 + S0 Preview'}</span>
+          <span>
+            {customPmtilesUrl && customDemPmtilesUrl
+              ? 'Live Vector + NP DTM20 PMTiles'
+              : customPmtilesUrl
+              ? 'Live PMTiles Source'
+              : customDemPmtilesUrl
+              ? 'Preview + NP DTM20 PMTiles'
+              : 'Embedded S100 + S0 Preview'}
+          </span>
           <span aria-hidden="true">·</span>
           <span>Align: {styleConfig.textRotationAlignment}</span>
         </div>

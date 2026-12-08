@@ -34,6 +34,7 @@ export default function App() {
     maxZoom: 14,
     s100DatasetUrl: 'https://publicdatasets.data.npolar.no/kartdata/NP_S100_SHP.zip',
     s0StedsnavnUrl: 'https://publicdatasets.data.npolar.no/kartdata/NP_S0_Stedsnavn_FileGDB.zip',
+    dtmDatasetUrl: 'https://publicdatasets.data.npolar.no/kartdata/S0_Terrengmodell/Mosaikk/NP_S0_DTM20.zip',
   });
 
   const [styleConfig, setStyleConfig] = useState<StyleConfig>({
@@ -43,11 +44,14 @@ export default function App() {
     maxPriorityLevel: 5,
     showContourLabels: true,
     contourIntervalMeters: 250,
+    showHillshade: true,
+    hillshadeExaggeration: 0.45,
   });
 
   const [visibility, setVisibility] = useState<LayerVisibility>({
     land: true,
     glaciers: true,
+    hillshade: true,
     contours: true,
     lakes: true,
     cabins: true,
@@ -59,6 +63,7 @@ export default function App() {
   const [navigationMode, setNavigationMode] = useState<NavigationMode>('course-up');
   const [isSimulatingTrack, setIsSimulatingTrack] = useState<boolean>(false);
   const [customPmtilesUrl, setCustomPmtilesUrl] = useState<string | null>(null);
+  const [customDemPmtilesUrl, setCustomDemPmtilesUrl] = useState<string | null>(null);
 
   const repoFiles = useMemo(
     () => generateRepositoryFiles(repoConfig, styleConfig),
@@ -157,6 +162,7 @@ export default function App() {
           navigationMode={navigationMode}
           isSimulatingTrack={isSimulatingTrack}
           customPmtilesUrl={customPmtilesUrl}
+          customDemPmtilesUrl={customDemPmtilesUrl}
           onRepoConfigChange={setRepoConfig}
           onStyleConfigChange={setStyleConfig}
           onToggleLayer={handleToggleLayer}
@@ -170,8 +176,9 @@ export default function App() {
             setIsSimulatingTrack((prev) => !prev);
           }}
           onResetNorth={handleResetNorth}
-          onApplyCustomPmtilesUrl={(url) => {
+          onApplyCustomPmtilesUrl={(url, demUrl) => {
             setCustomPmtilesUrl(url);
+            setCustomDemPmtilesUrl(demUrl ?? null);
             setActiveTab('map');
           }}
         />
@@ -186,6 +193,7 @@ export default function App() {
               navigationMode={navigationMode}
               isSimulatingTrack={isSimulatingTrack}
               customPmtilesUrl={customPmtilesUrl}
+              customDemPmtilesUrl={customDemPmtilesUrl}
               onBearingChange={setBearing}
               onPitchChange={setPitch}
               onResetNorth={handleResetNorth}

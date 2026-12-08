@@ -1,6 +1,6 @@
 export type WorkspaceTab = 'map' | 'repo' | 'pipeline' | 'style';
 
-export type MapLayerKey = 'land' | 'glaciers' | 'contours' | 'lakes' | 'cabins' | 'places';
+export type MapLayerKey = 'land' | 'glaciers' | 'hillshade' | 'contours' | 'lakes' | 'cabins' | 'places';
 
 export type StyleTheme = 'arctic-daylight' | 'polar-night' | 'nautical-chart';
 
@@ -11,6 +11,7 @@ export type TextAlignmentMode = 'viewport' | 'map';
 export interface LayerVisibility {
   land: boolean;
   glaciers: boolean;
+  hillshade: boolean;
   contours: boolean;
   lakes: boolean;
   cabins: boolean;
@@ -25,6 +26,7 @@ export interface RepoConfig {
   maxZoom: number;
   s100DatasetUrl: string;
   s0StedsnavnUrl: string;
+  dtmDatasetUrl: string;
 }
 
 export interface StyleConfig {
@@ -34,6 +36,8 @@ export interface StyleConfig {
   maxPriorityLevel: number; // 1 = major regions only, 5 = all local names
   showContourLabels: boolean;
   contourIntervalMeters: number;
+  showHillshade: boolean;
+  hillshadeExaggeration: number; // 0.1 to 0.9
 }
 
 export interface SelectedMapFeature {

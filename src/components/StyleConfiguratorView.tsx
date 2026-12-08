@@ -244,6 +244,61 @@ export function StyleConfiguratorView({
                   {styleConfig.showContourLabels ? 'Enabled' : 'Hidden'}
                 </button>
               </div>
+
+              <div className="pt-3 border-t border-slate-100 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="text-xs font-medium text-slate-800">Terrain Hillshade</div>
+                    <div className="text-[11px] text-slate-500">
+                      NW 315° relief shading from Norsk Polarinstitutt NP_S0_DTM20
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onStyleConfigChange({
+                        ...styleConfig,
+                        showHillshade: !styleConfig.showHillshade,
+                      })
+                    }
+                    className={`px-3 py-1.5 text-xs font-medium rounded-md border transition-colors cursor-pointer ${
+                      styleConfig.showHillshade
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    {styleConfig.showHillshade ? 'Enabled' : 'Hidden'}
+                  </button>
+                </div>
+
+                {styleConfig.showHillshade && (
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <label htmlFor="hillshade-exag" className="text-slate-600 font-mono text-[11px]">
+                        hillshade-exaggeration
+                      </label>
+                      <span className="font-mono tabular-nums font-medium text-slate-900">
+                        {styleConfig.hillshadeExaggeration.toFixed(2)}
+                      </span>
+                    </div>
+                    <input
+                      id="hillshade-exag"
+                      type="range"
+                      min={0.1}
+                      max={0.9}
+                      step={0.05}
+                      value={styleConfig.hillshadeExaggeration}
+                      onChange={(e) =>
+                        onStyleConfigChange({
+                          ...styleConfig,
+                          hillshadeExaggeration: Number(e.target.value),
+                        })
+                      }
+                      className="w-full accent-blue-700 cursor-pointer"
+                    />
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
