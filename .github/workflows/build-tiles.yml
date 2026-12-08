@@ -367,7 +367,7 @@ jobs:
           if [[ -f scripts/build-dem-pmtiles.py ]]; then
             python3 scripts/build-dem-pmtiles.py "$DTM_TIF" dist/svalbard-dem.mbtiles "$MIN_ZOOM" "$DEM_MAX_ZOOM"
           else
-            python3 - "$DTM_TIF" dist/svalbard-dem.mbtiles "$MIN_ZOOM" "$DEM_MAX_ZOOM" <<'PY'
+            cat <<'PY' > /tmp/build-dem-pmtiles.py
           import io, math, os, sqlite3, subprocess, sys
           from concurrent.futures import ProcessPoolExecutor
           import numpy as np
@@ -402,7 +402,7 @@ jobs:
               arr = ds.GetRasterBand(1).ReadAsArray().astype(np.float32)
               ds = None
 
-              valid = (arr > -500.0) & np.isfinite(arr)
+              valid = (arr > -500.0) & (arr < 10000.0) & np.isfinite(arr)
               if not np.any(valid):
                   return None
               elev = np.where(valid & (arr > 0.0), arr, 0.0)
@@ -507,6 +507,8 @@ jobs:
           if __name__ == "__main__":
               main()
           PY
+            python3 /tmp/build-dem-pmtiles.py "$DTM_TIF" dist/svalbard-dem.mbtiles "$MIN_ZOOM" "$DEM_MAX_ZOOM"
+            rm -f /tmp/build-dem-pmtiles.py
           fi
 
           pmtiles convert dist/svalbard-dem.mbtiles dist/svalbard-dem.pmtiles

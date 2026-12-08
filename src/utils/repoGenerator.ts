@@ -632,7 +632,7 @@ def render_tile(args):
     arr = ds.GetRasterBand(1).ReadAsArray().astype(np.float32)
     ds = None
 
-    valid = (arr > -500.0) & np.isfinite(arr)
+    valid = (arr > -500.0) & (arr < 10000.0) & np.isfinite(arr)
     if not np.any(valid):
         return None
     elev = np.where(valid & (arr > 0.0), arr, 0.0)
