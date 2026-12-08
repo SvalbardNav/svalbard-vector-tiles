@@ -36,9 +36,9 @@ on:
         required: false
         default: '${dtmUrl}'
       dem_max_zoom:
-        description: 'Maximum DEM hillshade zoom (z12 = ~8 m/px at 78°N)'
+        description: 'Maximum DEM hillshade zoom (z11 = ~15.6 m/px at 78°N, matches 20 m DTM)'
         required: false
-        default: '12'
+        default: '11'
   schedule:
     - cron: '0 0 1 * *'
 
@@ -152,7 +152,7 @@ jobs:
       - name: Build svalbard-dem.pmtiles from Norsk Polarinstitutt NP_S0_DTM20
         env:
           MIN_ZOOM: '${repo.minZoom}'
-          DEM_MAX_ZOOM: \${{ inputs.dem_max_zoom || '12' }}
+          DEM_MAX_ZOOM: \${{ inputs.dem_max_zoom || '11' }}
         run: |
           DTM_TIF=$(find data/dtm -type f -iname "*.tif" | head -n 1 || true)
           python3 scripts/build-dem-pmtiles.py "$DTM_TIF" dist/svalbard-dem.mbtiles "$MIN_ZOOM" "$DEM_MAX_ZOOM"
@@ -594,13 +594,14 @@ import sys
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 from osgeo import gdal
-from PIL import Image
+from PIL import Image, features
 
 gdal.UseExceptions()
 
 ORIGIN = 20037508.342789244
 WORLD = 2.0 * ORIGIN
 WARPED_TIF = "/tmp/np_dtm_3857.tif"
+USE_WEBP = bool(features.check("webp"))
 _DS = None
 
 
@@ -639,6 +640,9 @@ def render_tile(args):
     if float(np.max(elev)) <= 0.05:
         return None
 
+    # Quantize to 0.5 m steps: keeps hillshade completely smooth while eliminating
+    # sub-millimeter bilinear noise in the blue channel (~4-6x smaller tiles)
+    elev = np.round(elev * 2.0) * 0.5
     val = np.clip(elev + 32768.0, 0.0, 65535.996)
     r = np.floor(val / 256.0).astype(np.uint8)
     g = np.floor(val - r.astype(np.float32) * 256.0).astype(np.uint8)
@@ -646,7 +650,11 @@ def render_tile(args):
     rgb = np.stack([r, g, b], axis=-1)
 
     buf = io.BytesIO()
-    Image.fromarray(rgb, mode="RGB").save(buf, format="PNG", compress_level=6)
+    img = Image.fromarray(rgb, mode="RGB")
+    if USE_WEBP:
+        img.save(buf, format="WEBP", lossless=True, quality=75, method=4)
+    else:
+        img.save(buf, format="PNG", compress_level=9)
     tms_y = (n - 1) - ty
     return (z, tx, tms_y, buf.getvalue())
 
@@ -659,7 +667,7 @@ def main() -> None:
     src_tif = sys.argv[1]
     out_mbtiles = sys.argv[2]
     min_z = int(sys.argv[3]) if len(sys.argv) > 3 else 4
-    max_z = int(sys.argv[4]) if len(sys.argv) > 4 else 12
+    max_z = int(sys.argv[4]) if len(sys.argv) > 4 else 11
 
     src_ds = gdal.Open(src_tif, gdal.GA_ReadOnly)
     has_proj = bool(src_ds.GetProjection())
@@ -707,7 +715,7 @@ def main() -> None:
             ("type", "baselayer"),
             ("version", "1.0"),
             ("description", "Terrarium RGB raster-dem tiles compiled from Norsk Polarinstitutt NP_S0_DTM20"),
-            ("format", "png"),
+            ("format", "webp" if USE_WEBP else "png"),
             ("minzoom", str(min_z)),
             ("maxzoom", str(max_z)),
             ("bounds", "9.5,74.2,34.0,81.0"),

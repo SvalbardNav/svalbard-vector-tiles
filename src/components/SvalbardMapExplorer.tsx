@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { Protocol } from 'pmtiles';
 import { Compass, Crosshair, Layers, LocateFixed, Minus, Plus, X } from 'lucide-react';
 import type {
@@ -46,6 +47,7 @@ interface ProjectedLabel {
 }
 
 let pmtilesProtocolRegistered = false;
+maplibregl.setWorkerUrl(maplibreWorkerUrl);
 
 /**
  * Draws crisp 2x retina TopoSvalbard map symbols & seamless stipple fill patterns
