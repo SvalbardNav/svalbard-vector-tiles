@@ -317,7 +317,9 @@ extract_shp() {
     --config OGR_ENABLE_PARTIAL_REPROJECTION YES \\
     -s_srs EPSG:25833 \\
     -t_srs EPSG:4326 \\
+    -dim XY \\
     -lco RS=NO \\
+    -lco RFC7946=YES \\
     -makevalid \\
     -skipfailures \\
     "$out_file" "$shp"
@@ -335,6 +337,79 @@ extract_shp 'S100_TekniskSituasjon_f\\.shp$' "\${OUT_DIR}/builtup.geojsonseq"
 extract_shp 'S100_TekniskSituasjon_l\\.shp$' "\${OUT_DIR}/roads.geojsonseq"
 extract_shp 'S100_(TekniskSituasjon|Bygninger|Hytte).*_p\\.shp$' "\${OUT_DIR}/cabins.geojsonseq"
 extract_shp 'S100_H.*ydepunkt_p\\.shp$' "\${OUT_DIR}/spot_heights.geojsonseq"
+
+# Enforce strict RFC 7946 polygon winding (CCW exterior, CW holes) & unpack GeometryCollections
+python3 - "$OUT_DIR" <<'PY'
+import json, os, sys
+
+out_dir = sys.argv[1]
+
+def signed_area(ring):
+    s = 0.0
+    for i in range(len(ring) - 1):
+        s += ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1]
+    return s * 0.5
+
+def fix_poly_rings(rings, stats):
+    out = []
+    for idx, r in enumerate(rings):
+        if len(r) < 4:
+            continue
+        if r[0][0] != r[-1][0] or r[0][1] != r[-1][1]:
+            r = r + [r[0]]
+        area = signed_area(r)
+        if area == 0.0:
+            continue
+        if idx == 0 and area < 0.0:
+            r = list(reversed(r))
+            stats["reversed_outer"] += 1
+        elif idx > 0 and area > 0.0:
+            r = list(reversed(r))
+            stats["reversed_hole"] += 1
+        out.append(r)
+    return out if out else None
+
+def collect_polys(geom):
+    gtype = geom.get("type")
+    if gtype == "Polygon":
+        return [geom["coordinates"]]
+    if gtype == "MultiPolygon":
+        return list(geom["coordinates"])
+    if gtype == "GeometryCollection":
+        polys = []
+        for g in geom.get("geometries", []):
+            polys.extend(collect_polys(g))
+        return polys
+    return []
+
+for layer in ("land", "glaciers", "lakes", "river_plains", "moraines", "builtup"):
+    path = os.path.join(out_dir, f"{layer}.geojsonseq")
+    if not os.path.exists(path) or os.path.getsize(path) == 0:
+        continue
+    tmp = path + ".rfc7946"
+    stats = {"feats": 0, "reversed_outer": 0, "reversed_hole": 0}
+    with open(path, "r", encoding="utf-8") as fin, open(tmp, "w", encoding="utf-8") as fout:
+        for line in fin:
+            line = line.strip()
+            if not line:
+                continue
+            feat = json.loads(line)
+            geom = feat.get("geometry")
+            if not geom:
+                continue
+            fixed_polys = [fp for rings in collect_polys(geom) if (fp := fix_poly_rings(rings, stats))]
+            if not fixed_polys:
+                continue
+            feat["geometry"] = (
+                {"type": "Polygon", "coordinates": fixed_polys[0]}
+                if len(fixed_polys) == 1
+                else {"type": "MultiPolygon", "coordinates": fixed_polys}
+            )
+            fout.write(json.dumps(feat, separators=(",", ":")) + "\\n")
+            stats["feats"] += 1
+    os.replace(tmp, path)
+    print(f"[rfc7946] {layer}: feats={stats['feats']} reversed_outer={stats['reversed_outer']} reversed_hole={stats['reversed_hole']}")
+PY
 
 # Extract ALL NP_S0_Stedsnavn point names (mountains, peaks, ridges, settlements)
 # AND ALL line names (rivers, glaciers, valleys, fjords) with skrivemaate, prioritet & etikett
@@ -455,14 +530,38 @@ mkdir -p "$(dirname "$OUT_PMTILES")"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
+PARTS=()
+
+# Compile land & glaciers in a dedicated zero-drop pass so dense rivers/moraines
+# never trigger tile-size dropping or coalescing on major Svalbard ice caps
+TERRAIN_LAYERS=()
+for layer in land glaciers; do
+  if [[ -s "\${GEOJSON_DIR}/\${layer}.geojsonseq" ]]; then
+    TERRAIN_LAYERS+=(-L "\${layer}:\${GEOJSON_DIR}/\${layer}.geojsonseq")
+  fi
+done
+
+if [[ \${#TERRAIN_LAYERS[@]} -gt 0 ]]; then
+  tippecanoe \\
+    -o "\${TMP_DIR}/terrain.pmtiles" \\
+    --force \\
+    --read-parallel \\
+    --minimum-zoom="$MIN_ZOOM" \\
+    --maximum-zoom="$MAX_ZOOM" \\
+    --no-tile-size-limit \\
+    --no-feature-limit \\
+    --no-tiny-polygon-reduction \\
+    --simplification=2 \\
+    "\${TERRAIN_LAYERS[@]}"
+  PARTS+=("\${TMP_DIR}/terrain.pmtiles")
+fi
+
 BASE_LAYERS=()
-for layer in land glaciers lakes rivers river_plains moraines builtup roads; do
+for layer in lakes rivers river_plains moraines builtup roads; do
   if [[ -s "\${GEOJSON_DIR}/\${layer}.geojsonseq" ]]; then
     BASE_LAYERS+=(-L "\${layer}:\${GEOJSON_DIR}/\${layer}.geojsonseq")
   fi
 done
-
-PARTS=()
 
 if [[ \${#BASE_LAYERS[@]} -gt 0 ]]; then
   tippecanoe \\

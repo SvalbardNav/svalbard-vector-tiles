@@ -146,7 +146,9 @@ jobs:
               ogr2ogr -f GeoJSONSeq \
                 --config OGR_ENABLE_PARTIAL_REPROJECTION YES \
                 -s_srs EPSG:25833 -t_srs EPSG:4326 \
+                -dim XY \
                 -lco RS=NO \
+                -lco RFC7946=YES \
                 -makevalid \
                 -skipfailures \
                 "$out" "$shp"
@@ -168,6 +170,119 @@ jobs:
           extract_shp 'S100_TekniskSituasjon_l\.shp$' geojson/roads.geojsonseq
           extract_shp 'S100_(TekniskSituasjon|Bygninger|Hytte).*_p\.shp$' geojson/cabins.geojsonseq
           extract_shp 'S100_H.*ydepunkt_p\.shp$' geojson/spot_heights.geojsonseq
+
+          # Enforce strict RFC 7946 polygon winding (CCW exterior, CW holes) & unpack GeometryCollections
+          # Prevents ESRI Shapefile CW-outer/CCW-hole winding from inverting glaciers (e.g. Hoghetta, Sentralishetta)
+          python3 - <<'PY'
+          import json, os, sys
+
+          def signed_area(ring):
+              s = 0.0
+              for i in range(len(ring) - 1):
+                  s += ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1]
+              return s * 0.5
+
+          def pip(x, y, ring):
+              inside = False
+              j = len(ring) - 1
+              for i in range(len(ring)):
+                  xi, yi = ring[i][0], ring[i][1]
+                  xj, yj = ring[j][0], ring[j][1]
+                  if ((yi > y) != (yj > y)) and (x < (xj - xi) * (y - yi) / (yj - yi + 1e-15) + xi):
+                      inside = not inside
+                  j = i
+              return inside
+
+          def fix_poly_rings(rings, stats):
+              out = []
+              for idx, r in enumerate(rings):
+                  if len(r) < 4:
+                      continue
+                  if r[0][0] != r[-1][0] or r[0][1] != r[-1][1]:
+                      r = r + [r[0]]
+                  area = signed_area(r)
+                  if area == 0.0:
+                      continue
+                  if idx == 0 and area < 0.0:
+                      r = list(reversed(r))
+                      stats["reversed_outer"] += 1
+                  elif idx > 0 and area > 0.0:
+                      r = list(reversed(r))
+                      stats["reversed_hole"] += 1
+                  out.append(r)
+              return out if out else None
+
+          def collect_polys(geom):
+              gtype = geom.get("type")
+              if gtype == "Polygon":
+                  return [geom["coordinates"]]
+              if gtype == "MultiPolygon":
+                  return list(geom["coordinates"])
+              if gtype == "GeometryCollection":
+                  polys = []
+                  for g in geom.get("geometries", []):
+                      polys.extend(collect_polys(g))
+                  return polys
+              return []
+
+          check_glaciers = [
+              ("Hoghetta", 16.879648, 79.281715),
+              ("Sentralishetta", 17.280830, 78.905556),
+              ("Olav V Land", 19.255410, 78.936660),
+              ("Edgeoyjokulen", 23.515340, 77.740560),
+              ("Austfonna", 24.144490, 79.740960),
+          ]
+          glacier_hits = {name: False for name, _, _ in check_glaciers}
+
+          for layer in ("land", "glaciers", "lakes", "river_plains", "moraines", "builtup"):
+              path = f"geojson/{layer}.geojsonseq"
+              if not os.path.exists(path) or os.path.getsize(path) == 0:
+                  continue
+              tmp = path + ".rfc7946"
+              stats = {"feats": 0, "reversed_outer": 0, "reversed_hole": 0, "unpacked_gc": 0}
+              with open(path, "r", encoding="utf-8") as fin, open(tmp, "w", encoding="utf-8") as fout:
+                  for line in fin:
+                      line = line.strip()
+                      if not line:
+                          continue
+                      feat = json.loads(line)
+                      geom = feat.get("geometry")
+                      if not geom:
+                          continue
+                      if geom.get("type") == "GeometryCollection":
+                          stats["unpacked_gc"] += 1
+                      raw_polys = collect_polys(geom)
+                      fixed_polys = []
+                      for rings in raw_polys:
+                          fp = fix_poly_rings(rings, stats)
+                          if fp:
+                              fixed_polys.append(fp)
+                              if layer == "glaciers":
+                                  outer = fp[0]
+                                  xs = [p[0] for p in outer]
+                                  ys = [p[1] for p in outer]
+                                  minx, maxx, miny, maxy = min(xs), max(xs), min(ys), max(ys)
+                                  for name, lon, lat in check_glaciers:
+                                      if not glacier_hits[name] and minx <= lon <= maxx and miny <= lat <= maxy:
+                                          if pip(lon, lat, outer) and not any(pip(lon, lat, h) for h in fp[1:]):
+                                              glacier_hits[name] = True
+                      if not fixed_polys:
+                          continue
+                      if len(fixed_polys) == 1:
+                          feat["geometry"] = {"type": "Polygon", "coordinates": fixed_polys[0]}
+                      else:
+                          feat["geometry"] = {"type": "MultiPolygon", "coordinates": fixed_polys}
+                      fout.write(json.dumps(feat, separators=(",", ":")) + "\n")
+                      stats["feats"] += 1
+              os.replace(tmp, path)
+              print(f"[rfc7946] {layer}: feats={stats['feats']} reversed_outer={stats['reversed_outer']} reversed_hole={stats['reversed_hole']} unpacked_gc={stats['unpacked_gc']}")
+
+          print("[glacier-audit] GeoJSON coverage:", glacier_hits)
+          missing = [k for k, v in glacier_hits.items() if not v]
+          if missing:
+              print(f"::error::Missing major glaciers in geojson/glaciers.geojsonseq: {missing}", file=sys.stderr)
+              sys.exit(1)
+          PY
 
           # Norsk Polarinstitutt NP_S0_Stedsnavn:
           #   places.geojsonseq      <- ALL point layers (*_Stedsnavn_p: mountains, peaks, ridges, settlements, bays)
@@ -272,14 +387,38 @@ jobs:
           MIN_ZOOM: ${{ inputs.min_zoom || '4' }}
           MAX_ZOOM: ${{ inputs.max_zoom || '14' }}
         run: |
+          PARTS=()
+
+          # Compile land & glaciers in a dedicated zero-drop pass so dense rivers/moraines
+          # can never trigger tile-size dropping or coalescing on major Svalbard ice caps
+          TERRAIN_LAYERS=()
+          for layer in land glaciers; do
+            if [[ -s "geojson/${layer}.geojsonseq" ]]; then
+              TERRAIN_LAYERS+=(-L "${layer}:geojson/${layer}.geojsonseq")
+            fi
+          done
+
+          if [[ ${#TERRAIN_LAYERS[@]} -gt 0 ]]; then
+            tippecanoe \
+              -o dist/terrain.pmtiles \
+              --force \
+              --read-parallel \
+              --minimum-zoom="$MIN_ZOOM" \
+              --maximum-zoom="$MAX_ZOOM" \
+              --no-tile-size-limit \
+              --no-feature-limit \
+              --no-tiny-polygon-reduction \
+              --simplification=2 \
+              "${TERRAIN_LAYERS[@]}"
+            PARTS+=(dist/terrain.pmtiles)
+          fi
+
           BASE_LAYERS=()
-          for layer in land glaciers lakes rivers river_plains moraines builtup roads; do
+          for layer in lakes rivers river_plains moraines builtup roads; do
             if [[ -s "geojson/${layer}.geojsonseq" ]]; then
               BASE_LAYERS+=(-L "${layer}:geojson/${layer}.geojsonseq")
             fi
           done
-
-          PARTS=()
 
           if [[ ${#BASE_LAYERS[@]} -gt 0 ]]; then
             tippecanoe \
@@ -386,6 +525,156 @@ jobs:
             "${PARTS[@]}"
 
           ls -lh dist/svalbard.pmtiles
+
+          # Verify compiled PMTiles contain intact positive-area glacier polygons at key ice caps
+          python3 - <<'PY'
+          import gzip, math, subprocess, sys
+
+          def lonlat_to_tile(lon, lat, z):
+              n = 1 << z
+              fx = (lon + 180.0) / 360.0 * n
+              rad = math.radians(lat)
+              fy = (1.0 - math.log(math.tan(rad) + 1.0 / math.cos(rad)) / math.pi) / 2.0 * n
+              tx, ty = int(fx), int(fy)
+              return tx, ty, (fx - tx) * 4096.0, (fy - ty) * 4096.0
+
+          def read_varint(buf, i):
+              v = 0
+              sh = 0
+              while i < len(buf):
+                  b = buf[i]
+                  i += 1
+                  v |= (b & 0x7F) << sh
+                  if (b & 0x80) == 0:
+                      break
+                  sh += 7
+              return v, i
+
+          def pip(x, y, ring):
+              inside = False
+              j = len(ring) - 1
+              for i in range(len(ring)):
+                  xi, yi = ring[i]
+                  xj, yj = ring[j]
+                  if ((yi > y) != (yj > y)) and (x < (xj - xi) * (y - yi) / (yj - yi + 1e-12) + xi):
+                      inside = not inside
+                  j = i
+              return inside
+
+          def check_glacier_tile(z, tx, ty, px, py):
+              raw = subprocess.check_output(["pmtiles", "tile", "dist/svalbard.pmtiles", str(z), str(tx), str(ty)])
+              if raw[:2] == b"\x1f\x8b":
+                  raw = gzip.decompress(raw)
+              i = 0
+              hits_outer = 0
+              hits_hole = 0
+              while i < len(raw):
+                  tag, i = read_varint(raw, i)
+                  fn, wt = tag >> 3, tag & 7
+                  if wt == 2:
+                      ln, i = read_varint(raw, i)
+                      lb = raw[i:i + ln]
+                      i += ln
+                      if fn == 3:
+                          name = ""
+                          feats = []
+                          j = 0
+                          while j < len(lb):
+                              lt, j = read_varint(lb, j)
+                              lfn, lwt = lt >> 3, lt & 7
+                              if lwt == 2:
+                                  lln, j = read_varint(lb, j)
+                                  sub = lb[j:j + lln]
+                                  j += lln
+                                  if lfn == 1:
+                                      name = sub.decode("utf-8", "replace")
+                                  elif lfn == 2:
+                                      feats.append(sub)
+                              elif lwt == 0:
+                                  _, j = read_varint(lb, j)
+                              elif lwt == 5:
+                                  j += 4
+                              elif lwt == 1:
+                                  j += 8
+                          if name == "glaciers":
+                              for fb in feats:
+                                  k = 0
+                                  geom = []
+                                  while k < len(fb):
+                                      ft, k = read_varint(fb, k)
+                                      ffn, fwt = ft >> 3, ft & 7
+                                      if ffn == 4 and fwt == 2:
+                                          gln, k = read_varint(fb, k)
+                                          gend = k + gln
+                                          while k < gend:
+                                              gv, k = read_varint(fb, k)
+                                              geom.append(gv)
+                                      elif fwt == 2:
+                                          sln, k = read_varint(fb, k)
+                                          k += sln
+                                      elif fwt == 0:
+                                          _, k = read_varint(fb, k)
+                                      elif fwt == 5:
+                                          k += 4
+                                      elif fwt == 1:
+                                          k += 8
+                                  rings = []
+                                  cur = []
+                                  x = y = idx = 0
+                                  while idx < len(geom):
+                                      ci = geom[idx]
+                                      idx += 1
+                                      cmd, cnt = ci & 7, ci >> 3
+                                      if cmd in (1, 2):
+                                          for _ in range(cnt):
+                                              dx, dy = geom[idx], geom[idx + 1]
+                                              idx += 2
+                                              x += (dx >> 1) ^ -(dx & 1)
+                                              y += (dy >> 1) ^ -(dy & 1)
+                                              if cmd == 1:
+                                                  if cur:
+                                                      rings.append(cur)
+                                                  cur = [(x, y)]
+                                              else:
+                                                  cur.append((x, y))
+                                      elif cmd == 7 and cur:
+                                          cur.append(cur[0])
+                                          rings.append(cur)
+                                          cur = []
+                                  for r in rings:
+                                      a2 = sum(r[m][0] * r[m + 1][1] - r[m + 1][0] * r[m][1] for m in range(len(r) - 1))
+                                      if a2 > 0 and pip(px, py, r):
+                                          hits_outer += 1
+                                      elif a2 < 0 and pip(px, py, r):
+                                          hits_hole += 1
+                  elif wt == 0:
+                      _, i = read_varint(raw, i)
+                  elif wt == 5:
+                      i += 4
+                  elif wt == 1:
+                      i += 8
+              return (hits_outer - hits_hole) > 0, hits_outer, hits_hole
+
+          checks = [
+              ("Hoghetta", 16.879648, 79.281715),
+              ("Sentralishetta", 17.280830, 78.905556),
+              ("Olav V Land", 19.255410, 78.936660),
+              ("Edgeoyjokulen", 23.515340, 77.740560),
+              ("Austfonna", 24.144490, 79.740960),
+          ]
+          failed = []
+          for name, lon, lat in checks:
+              for z in (8, 11):
+                  tx, ty, px, py = lonlat_to_tile(lon, lat, z)
+                  ok, ho, hh = check_glacier_tile(z, tx, ty, px, py)
+                  print(f"[pmtiles-verify] {name:15s} z{z}/{tx}/{ty}: covered={ok} (in_outer={ho}, in_hole={hh})")
+                  if not ok:
+                      failed.append(f"{name}@z{z}")
+          if failed:
+              print(f"::error::Glacier coverage check failed in dist/svalbard.pmtiles: {failed}", file=sys.stderr)
+              sys.exit(1)
+          print("[pmtiles-verify] All Svalbard ice-cap glacier checks passed!")
+          PY
 
       - name: Build svalbard-dem.pmtiles from Norsk Polarinstitutt NP_S0_DTM20
         env:
