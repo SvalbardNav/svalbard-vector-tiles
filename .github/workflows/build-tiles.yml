@@ -1268,6 +1268,8 @@ jobs:
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
           FTP_REMOTE_DIR: ${{ vars.FTP_REMOTE_DIR || 'www/Svalbard-vectormap' }}
           PUBLIC_BASE_URL: ${{ inputs.public_base_url || vars.FTP_PUBLIC_BASE_URL || '' }}
+          RELEASE_TAG: ${{ inputs.release_tag || 'latest-tiles' }}
+          BUILD_VERSION: ${{ github.run_number }}
         run: |
           if [[ -z "$FTP_USERNAME" || -z "$FTP_PASSWORD" ]]; then
             echo "::warning::Skipping FTP upload: add FTP_USERNAME and FTP_PASSWORD in Repository Settings -> Secrets and variables -> Actions."
@@ -1315,6 +1317,46 @@ jobs:
             done
           done
 
+          # Generate auto-incrementing version.json manifest for SvalbardNav update checks
+          python3 - <<'PY'
+          import datetime, hashlib, json, os
+
+          root = "dist/ftp"
+          ver = int(os.environ.get("BUILD_VERSION", "1"))
+          now = datetime.datetime.now(datetime.timezone.utc)
+          files = []
+          total_bytes = 0
+
+          for dirpath, dirnames, filenames in os.walk(root):
+              dirnames.sort()
+              for fn in sorted(filenames):
+                  if fn == "version.json":
+                      continue
+                  full = os.path.join(dirpath, fn)
+                  rel = os.path.relpath(full, root).replace(os.sep, "/")
+                  h = hashlib.sha256()
+                  with open(full, "rb") as f:
+                      for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                          h.update(chunk)
+                  sz = os.path.getsize(full)
+                  total_bytes += sz
+                  files.append({"path": rel, "size": sz, "sha256": h.hexdigest()})
+
+          manifest = {
+              "version": ver,
+              "versionName": f"{now.strftime('%Y.%m.%d')}.{ver}",
+              "builtAt": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "releaseTag": os.environ.get("RELEASE_TAG", "latest-tiles"),
+              "totalBytes": total_bytes,
+              "files": files,
+          }
+          out_path = os.path.join(root, "version.json")
+          with open(out_path, "w", encoding="utf-8") as f:
+              json.dump(manifest, f, indent=2)
+              f.write("\n")
+          print(f"Generated version.json: version={ver} ({manifest['versionName']}), {len(files)} files, {total_bytes} bytes")
+          PY
+
           cat > "$LFTP_SCRIPT" <<EOF
           set cmd:fail-exit yes
           set ftp:passive-mode true
@@ -1337,10 +1379,13 @@ jobs:
           put sprite@2x.json
           EOF
           cat "$LFTP_FONTS" >> "$LFTP_SCRIPT"
+          # Upload version.json last so clients only see the new version after all map files finish uploading
+          echo "put version.json" >> "$LFTP_SCRIPT"
           echo "bye" >> "$LFTP_SCRIPT"
 
-          echo "Uploading updated Svalbard map files and unpacked fonts to ${FTP_SERVER}/${FTP_REMOTE_DIR} ..."
+          echo "Uploading updated Svalbard map files, unpacked fonts, and version.json to ${FTP_SERVER}/${FTP_REMOTE_DIR} ..."
           lftp -f "$LFTP_SCRIPT"
           echo "FTP upload complete."
+
 
 
